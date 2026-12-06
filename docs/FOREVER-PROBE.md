@@ -11,11 +11,12 @@ RaidProbe is a **ForeverProbe module** (#44; `C:\Projects\WoW\References\Docs\PR
 ForeverProbe's `docs/GUIDE.md`). Its commands were `/rprobe <command>` until then; the results
 below keep the commands as they're now typed.
 
-1. `pwsh Tools\deploy.ps1 -Probe`. It deploys the ForeverProbe checkout first
-   (`..\ForeverProbe`), then RaidProbe. A `/reload` loads both, new folders included (guide,
+1. `pwsh Tools\deploy.ps1 -Probe`. It deploys RaidProbe through the ForeverProbe checkout's
+   `deploy.ps1 -Module` (`$env:FOREVERPROBE`, else `..\ForeverProbe`): the host first, then the
+   module. The script copies `Media\dispel.ogg` after it. A `/reload` loads both, new folders included (guide,
    section 7). Enable GlassRaidFrames too: the probe's tiles use its glass material when it is
    loaded.
-2. In game: `/console scriptErrors 1`, then `/fp raid` (the command list). `/fp` opens the
+2. In game: `/fp raid` (the command list); Bugsy catches any error. `/fp` opens the
    console where the probe's lines go; they no longer go to chat (`/fp mirror on` copies them
    there for a session).
 3. Every line also goes to `RaidProbeDB.log`. A `/reload` writes it to

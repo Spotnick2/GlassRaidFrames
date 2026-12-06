@@ -2,15 +2,16 @@
 -- widget type (WowTestKit's Kit.checkMethods against the pinned build).
 --
 -- A method the build lacks reads as nil on the stub's widgets, but one the
--- stub implements answers on any type, and an AuraContainer (a type the
--- build's lists lack) answers everything: so the exercise below runs the
--- addon as widely as is cheap, then every recorded "Type:Method" is checked.
+-- stub implements answers on any type: so the exercise below runs the addon
+-- as widely as is cheap, then every recorded "Type:Method" is checked. An
+-- AuraContainer is an XML intrinsic, so the kit makes it a Frame and records
+-- its calls there (WowTestKit #85).
 dofile("tests/wow_stubs.lua")
 dofile("tests/harness.lua")
 
 -- Exercise everything so every method is recorded.
 loadAddon()
-WoW.fireAllRegistered()
+WoW.fireAllRegistered(WoW.modelledUnits())
 WoW.tick()
 for _, cmd in ipairs({ "", "failures", "version", "role", "role healer", "role auto" }) do SlashCmdList.GLASSRAIDFRAMES(cmd) end
 -- The options panel: built on show, every control clicked.
@@ -99,42 +100,37 @@ WoW.tick(1)
 -- 70959; Blizzard_AuraContainer.xml:5 declares AuraContainer an intrinsic
 -- Frame); GlassUnitFrames and DinoUnitFrames call them in game, and the
 -- probe built these containers (FOREVER-PROBE items 1, 7 and 10). Keep this
--- list exact: anything else missing from the build still fails.
+-- list exact: anything else missing from the build still fails. The kit
+-- records an intrinsic's calls on its base type, so the container's are
+-- allowed on Frame (WowTestKit #85): a plain Frame calling one would pass
+-- too, which only an aura container does in this addon.
 local SRC = "Interface/AddOns/Blizzard_AuraContainer/"
 local allow = {
-    ["AuraContainer:SetUnit"] = SRC .. "Blizzard_AuraContainer.lua:40 (AuraContainerSharedMixin)",
-    ["AuraContainer:UpdateAllAuras"] = SRC .. "Blizzard_AuraContainer.lua:50 (AuraContainerSharedMixin)",
-    ["AuraContainer:SetFlowLayoutAnchorPoint"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:19",
-    ["AuraContainer:SetFlowLayoutGrowthDirection"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:31",
-    ["AuraContainer:AddAuraGroup"] = SRC .. "Blizzard_CustomAuraContainer.lua:286 (CustomAuraContainerSharedMixin)",
-    ["AuraContainer:GetAuraGroupFrame"] = SRC .. "Blizzard_CustomAuraContainer.lua:335",
-    ["AuraContainer:GetAuraGroupFrameCount"] = SRC .. "Blizzard_CustomAuraContainer.lua:348",
-    ["AuraContainer:SetAuraGroupEnabled"] = SRC .. "Blizzard_CustomAuraContainer.lua:363",
-    ["AuraContainer:SetAuraGroupFilterString"] = SRC .. "Blizzard_CustomAuraContainer.lua:370",
-    ["AuraContainer:SetAuraGroupMaxFrameCount"] = SRC .. "Blizzard_CustomAuraContainer.lua:381",
-    ["AuraContainer:SetAuraGroupLayout"] = SRC .. "Blizzard_CustomAuraContainer.lua:409",
-    ["AuraContainer:AddAuraSlot"] = SRC .. "Blizzard_CustomAuraContainer.lua:417",
-    ["AuraContainer:GetAuraSlotFrame"] = SRC .. "Blizzard_CustomAuraContainer.lua:441",
-    ["AuraContainer:SetAuraSlotEnabled"] = SRC .. "Blizzard_CustomAuraContainer.lua:452",
-    ["AuraContainer:SetAuraSlotFilterString"] = SRC .. "Blizzard_CustomAuraContainer.lua:459",
-    ["AuraContainer:SetAuraSlotCandidateFilters"] = SRC .. "Blizzard_CustomAuraContainer.lua:470",
+    ["Frame:SetUnit"] = SRC .. "Blizzard_AuraContainer.lua:40 (AuraContainerSharedMixin)",
+    ["Frame:UpdateAllAuras"] = SRC .. "Blizzard_AuraContainer.lua:50 (AuraContainerSharedMixin)",
+    ["Frame:SetFlowLayoutAnchorPoint"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:19",
+    ["Frame:SetFlowLayoutGrowthDirection"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:31",
+    ["Frame:AddAuraGroup"] = SRC .. "Blizzard_CustomAuraContainer.lua:286 (CustomAuraContainerSharedMixin)",
+    ["Frame:GetAuraGroupFrame"] = SRC .. "Blizzard_CustomAuraContainer.lua:335",
+    ["Frame:GetAuraGroupFrameCount"] = SRC .. "Blizzard_CustomAuraContainer.lua:348",
+    ["Frame:SetAuraGroupEnabled"] = SRC .. "Blizzard_CustomAuraContainer.lua:363",
+    ["Frame:SetAuraGroupFilterString"] = SRC .. "Blizzard_CustomAuraContainer.lua:370",
+    ["Frame:SetAuraGroupMaxFrameCount"] = SRC .. "Blizzard_CustomAuraContainer.lua:381",
+    ["Frame:SetAuraGroupLayout"] = SRC .. "Blizzard_CustomAuraContainer.lua:409",
+    ["Frame:AddAuraSlot"] = SRC .. "Blizzard_CustomAuraContainer.lua:417",
+    ["Frame:GetAuraSlotFrame"] = SRC .. "Blizzard_CustomAuraContainer.lua:441",
+    ["Frame:SetAuraSlotEnabled"] = SRC .. "Blizzard_CustomAuraContainer.lua:452",
+    ["Frame:SetAuraSlotFilterString"] = SRC .. "Blizzard_CustomAuraContainer.lua:459",
+    ["Frame:SetAuraSlotCandidateFilters"] = SRC .. "Blizzard_CustomAuraContainer.lua:470",
     -- On the buttons the container creates (a Button in the tests).
     ["Button:SetApplicationCount"] = SRC .. "Blizzard_CustomAuraButton.lua:87 (CustomAuraButtonSharedMixin)",
     ["Button:SetDurationCooldown"] = SRC .. "Blizzard_CustomAuraButton.lua:159",
     ["Button:SetDurationText"] = SRC .. "Blizzard_CustomAuraButton.lua:178",
     ["Button:SetIcon"] = SRC .. "Blizzard_CustomAuraButton.lua:243",
 }
--- Any other method on an AuraContainer must be a Frame method in the pinned
--- build (an intrinsic Frame); one that isn't stays unallowed, and fails.
-local known = Kit.data("widgetMethods")
-for name in pairs(WoW.methodsCalled) do
-    local method = name:match("^AuraContainer:(%a+)$")
-    if method and not allow[name] and known["Frame:" .. method] then
-        allow[name] = "an AuraContainer is an intrinsic Frame (Frame:" .. method .. ")"
-    end
-end
 
 local recorded = Kit.checkMethods({ allow = allow })
--- The floor: what the exercise records today (207), rounded down, so it can't quietly shrink.
-check(recorded >= 200, "the exercise reached the frames, options pages, movers and layout (" .. recorded .. " recorded)")
+-- The floor: what the exercise records today (200; 207 before the kit recorded
+-- an AuraContainer's calls on Frame), rounded down, so it can't quietly shrink.
+check(recorded >= 195, "the exercise reached the frames, options pages, movers and layout (" .. recorded .. " recorded)")
 done("test_methods")

@@ -133,7 +133,7 @@ one (`..\LibGlass`, or `$env:LIBGLASS`):
 
 ```powershell
 pwsh tests\run.ps1        # syntax check plus every tests\test_*.lua
-pwsh Tools\deploy.ps1     # the addon and its LibGlass into your AddOns folder
+pwsh Tools\deploy.ps1     # the addon and its LibGlass (at the .pkgmeta pin; -SiblingLibs for ..\LibGlass) into your AddOns folder
 ```
 
 ## Licence

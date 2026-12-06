@@ -24,7 +24,7 @@ eq(childFor("party2"), nil, "a member leaving in combat loses their frame")
 raid(7)
 WoW.layoutHeaders(); WoW.fire("GROUP_ROSTER_UPDATE"); flush()
 check(childFor("raid6") ~= nil, "raid members appear in combat")
-WoW.fireAllRegistered(); flush(); WoW.tick(0.3)
+WoW.fireAllRegistered(WoW.modelledUnits()); flush(); WoW.tick(0.3)
 eq(#WoW.blocked, 0, "no protected frame touched by any event in combat ("
     .. table.concat(WoW.blocked, ", ") .. ")")
 

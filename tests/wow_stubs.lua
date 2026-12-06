@@ -103,9 +103,10 @@ end
 -- Not flagged, so not here: RegisterForDrag, SetMovable, SetAlpha.
 -- SetAttribute (in the kit's list) is not flagged, but measured to do nothing
 -- in combat (PORTING-TBC-TO-FOREVER.md, "Secure click-casting works").
--- WowTestKit #83: the kit's WoW.PROTECTED holds what was measured; SetScale,
--- SetFrameStrata, SetFrameLevel and EnableMouse were measured refused on
--- 70959 (SetAlpha allowed). The rest of this list is the docs' flags.
+-- The kit's WoW.PROTECTED holds what was measured, SetScale, SetFrameStrata,
+-- SetFrameLevel and EnableMouse included (refused on 70959, WowTestKit #83;
+-- SetAlpha allowed); they stay in this list, which test_protected checks
+-- against the docs' flags.
 WoW.PROTECTED_METHODS = { "Show", "Hide", "SetShown", "SetParent", "SetPoint", "SetAllPoints", "ClearAllPoints",
     "ClearPoint", "SetWidth", "SetHeight", "SetSize", "SetScale", "SetFrameStrata", "SetFrameLevel",
     "SetFixedFrameStrata", "SetFixedFrameLevel", "SetToplevel", "SetHitRectInsets", "SetClampedToScreen",
@@ -160,8 +161,10 @@ WoW.templates.SecureGroupPetHeaderTemplate = function(w) header(w, true) end
 -- without the kit's own refusal (above).
 function Methods.Show(w) WoW.setShown(w, true) end
 function Methods.Hide(w) WoW.setShown(w, false) end
--- A point already set is replaced, as the client does (a frame keeps one
--- anchor per point). WowTestKit #92: the kit's SetPoint adds every anchor.
+-- A point already set is replaced, as the client does and the kit now does
+-- too. WowTestKit #140: the kit's SetPoint and ClearAllPoints refuse again
+-- with its local check, which skips our WoW.refused, so the client's own
+-- header code would be refused in combat: given again here without it.
 function Methods.SetPoint(w, point, ...)
     for i = #w._points, 1, -1 do
         if w._points[i][1] == point then table.remove(w._points, i) end
@@ -170,23 +173,13 @@ function Methods.SetPoint(w, point, ...)
 end
 function Methods.ClearAllPoints(w) w._points = {} end
 function Methods.SetAllPoints(w, rel) table.insert(w._points, { "ALL", rel }) end
-function Methods.ClearPoint(w, point)
-    for i = #w._points, 1, -1 do
-        if w._points[i][1] == point then table.remove(w._points, i) end
-    end
-end
--- WowTestKit #89: GetNumPoints, SetScale, the drag state.
-function Methods.GetNumPoints(w) return #w._points end
-function Methods.SetScale(w, s) w._scale = s end
-function Methods.StartMoving(w) w._moving = true end
-function Methods.StartSizing(w) w._sizing = true end
+-- Where a drag "left" the frame: the movers' tests read the position.
 function Methods.StopMovingOrSizing(w)
     w._moving = false
     w._points = { { "TOPLEFT", "UIParent", "BOTTOMLEFT", 111, 222 } }   -- where the drag "left" it
 end
 function Methods.ClearAttribute(w, k) w._attrs[k] = nil end
 function Methods.ClearAttributes(w) w._attrs = {} end
-function Methods.RegisterForClicks(w, ...) w._clicks = { ... } end
 
 -- Geometry. No real layout here: a test places a frame by its centre
 -- (w._center = { x, y }); edges come from it and the frame's size. A frame
@@ -238,13 +231,6 @@ function Methods.HookScript(w, name, fn)
     local old, hook = w._scripts[name], insecure(fn)
     w._scripts[name] = function(...) if old then old(...) end; hook(...) end
 end
--- WowTestKit #79: the client refuses some registrations (returns false);
--- WoW.refuseEvents names them.
-local kitRegisterEvent = Methods.RegisterEvent
-function Methods.RegisterEvent(w, e)
-    if WoW.KNOWN_EVENTS[e] and WoW.refuseEvents and WoW.refuseEvents[e] then return false end
-    return kitRegisterEvent(w, e)
-end
 
 -- Secure attributes: the dispatch refuses an insecure call on a protected
 -- frame in combat. With the client's header code, every attribute change is
@@ -265,39 +251,17 @@ function Methods.GetStringHeight(fs)
     end
     return lines * 14
 end
-function Methods.SetWordWrap(fs, on) fs._wordWrap = on end
 function Methods.SetTextureSliceMargins(t, l, tp, r, b) t._slice = { l, tp, r, b } end
 function Methods.SetTexCoord(t, ...) t._texCoord = { ... } end
--- WowTestKit #89: scroll frames and edit box focus.
-function Methods.SetScrollChild(sf, child) sf._scrollChild = child end
-function Methods.GetScrollChild(sf) return sf._scrollChild end
-function Methods.SetVerticalScroll(sf, value)
-    sf._verticalScroll = value
-    if sf._scripts.OnVerticalScroll then sf._scripts.OnVerticalScroll(sf, value) end
-end
-function Methods.GetVerticalScroll(sf) return sf._verticalScroll or 0 end
 function Methods.SetPropagateKeyboardInput(f, value)
     if WoW.combat then error("SetPropagateKeyboardInput must not be called in combat") end
     f._propagateKeyboard = value
 end
 function Methods.EnableKeyboard(f, value) f._keyboardEnabled = value end
--- Focus changes fire the edit box's focus scripts, as the client does.
-function Methods.SetFocus(e)
-    if e._focus then return end
-    e._focus = true
-    if e._scripts.OnEditFocusGained then e._scripts.OnEditFocusGained(e) end
-end
-function Methods.ClearFocus(e)
-    if not e._focus then return end
-    e._focus = false
-    if e._scripts.OnEditFocusLost then e._scripts.OnEditFocusLost(e) end
-end
-function Methods.HasFocus(e) return e._focus == true end
 function Methods.SetClipsChildren(w, v) w._clips = v end
 
 -- StatusBar: takes values (secret or not) without inspecting them.
 function Methods.SetMinMaxValues(b, lo, hi, interp) b._min, b._max, b._minMaxInterp = lo, hi, interp end
-function Methods.GetMinMaxValues(b) return b._min, b._max end   -- WowTestKit #89
 function Methods.SetTimerDuration(b, d, interp, dir) b._timer = { duration = d, interp = interp, dir = dir } end
 
 -- PlayerModel (and the aura container: both take a unit).
@@ -309,6 +273,11 @@ function Methods.ClearModel(m) m._modelUnit = nil end
 -- dump, shipped by DinoUF on Forever). It records its groups and, as the
 -- client does, builds a first batch of 10 buttons at once, running
 -- initializeFrame on each (FrameCreationBatchSize, CreateFrameBatch).
+-- The kit's own CustomAuraContainerTemplate sets slot and unit methods on the
+-- frame, which win over these, and has no aura groups. The addon's debuff row
+-- is a group, and the tests read this model (groups, slots' specs, the call
+-- order), so ours replaces the kit's: the methods below do the work.
+WoW.templates.CustomAuraContainerTemplate = function() end
 function Methods.AddAuraGroup(c, name, filter, spec)
     c._groups = c._groups or {}
     local g = { filter = filter, spec = spec, frames = {} }
@@ -380,8 +349,10 @@ function GetBuildInfo() return "1.60.1", "70338", "Sep 23 2026", 16001 end
 function IsShiftKeyDown() return WoW.shift end
 function IsAltKeyDown() return WoW.alt == true end
 -- FrameXML's SecureStateDriver.lua: recorded, not evaluated; refused to
--- insecure code in combat (secureApi above). WowTestKit #77: the kit has no
--- state drivers.
+-- insecure code in combat (secureApi above). The kit has drivers now
+-- (WowTestKit #77), but they're evaluated, where these tests set the
+-- holder's visibility themselves, and its refusal ignores WoW.secureCode
+-- (WowTestKit #140): kept until this repo moves to the kit's model.
 function RegisterUnitWatch(frame) if secureApi("RegisterUnitWatch") then WoW.unitWatch[frame] = true end end
 function UnregisterUnitWatch(frame)
     if secureApi("UnregisterUnitWatch") then WoW.unitWatch[frame] = nil; frame._unwatched = true end
@@ -398,10 +369,11 @@ function UnregisterAttributeDriver(frame, attribute)
 end
 -- Blizzard_RestrictedAddOnEnvironment/SecureHandlers.lua:602. The snippet is
 -- recorded, not run: a test runs it with its own handle stubs. In combat the
--- API errors for anyone (handlerApi above). WowTestKit #93: the kit's
--- SecureHandlerWrapScript wraps OnClick only, and the hover keys wrap OnEnter,
--- OnLeave and OnHide; the tests read these records (frame._wraps,
--- _executed, _refs).
+-- API errors for anyone (handlerApi above). The kit wraps OnEnter, OnLeave
+-- and OnHide now and runs the snippets (WowTestKit #93), but the tests read
+-- these records (frame._wraps, _executed, _refs): moving them to the kit's
+-- WoW.enter / WoW.leave and WoW.overrideBindings is this repo's own change
+-- (#99). The kit also records a call in combat where this one errors.
 function SecureHandlerWrapScript(frame, script, header, preBody, postBody)
     handlerApi("SecureHandlerWrapScript")
     assert(type(script) == "string" and type(preBody) == "string", "Invalid wrap")
@@ -892,28 +864,15 @@ end
 function WoW.enterCombat() WoW.combat = true; WoW.fire("PLAYER_REGEN_DISABLED") end
 function WoW.leaveCombat() WoW.combat = false; WoW.fire("PLAYER_REGEN_ENABLED") end
 
--- Every event any frame registered, fired for every modelled unit and for
--- "player", sorted. WowTestKit #94: the kit fires a plain registration once
--- with no payload, and the engine registers its unit events with
--- RegisterEvent (one frame for every token, Engine.lua), so its handler would
--- get no unit and paint nothing: the combat and secrets tests' "everything
--- fires" would no longer reach the painters. On the client a plainly
--- registered unit event arrives once per unit, with that unit.
-function WoW.fireAllRegistered()
-    local seen = {}
-    for _, w in ipairs(WoW.frames) do
-        for e in pairs(w._events) do seen[e] = true end
-        for e in pairs(w._unitEvents) do seen[e] = true end
-    end
-    local list, units = {}, {}
-    for e in pairs(seen) do list[#list + 1] = e end
-    for u in pairs(WoW.units) do units[#units + 1] = u end
-    table.sort(list); table.sort(units)
-    for _, e in ipairs(list) do
-        for _, u in ipairs(units) do WoW.fire(e, u) end
-        WoW.fire(e, "player")
-    end
-    return list
+-- The units this stub models, and "player": the list for the kit's
+-- WoW.fireAllRegistered(units) (WowTestKit #94), which fires every plainly
+-- registered event once per unit, with it. The engine registers its unit
+-- events with RegisterEvent (one frame for every token, Engine.lua), so
+-- without the units its handler would get none and paint nothing.
+function WoW.modelledUnits()
+    local units = { "player" }
+    for u in pairs(WoW.units) do if u ~= "player" then units[#units + 1] = u end end
+    return units
 end
 
 -- The client's unit watch: show/hide watched frames by UnitExists.

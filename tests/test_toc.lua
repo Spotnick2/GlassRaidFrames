@@ -26,6 +26,11 @@ for _, line in ipairs(tocLines()) do
     local ext = line ~= LIBGLASS_XML and line:match("(%.%a+)$")
     if ext then check(deploy:find('"' .. ext .. '"', 1, true), "deploy.ps1 copies " .. ext .. " files (" .. line .. ")") end
 end
+-- The probe goes through ForeverProbe's -Module (#100), which copies only what
+-- its TOC lists and removes the rest: the sound it plays is copied after.
+local module = deploy:find("-Module (Join-Path $RepoRoot \"Tools\\RaidProbe\")", 1, true)
+local media = deploy:find("Copy-Media (Join-Path $AddOnsPath \"RaidProbe\")", 1, true)
+check(module and media and media > module, "deploy.ps1 copies the probe's Media after its -Module deploy")
 
 -- Two places that must agree, never derived from each other (porting guide §0).
 loadAddon()
@@ -40,32 +45,30 @@ do
     eq(tonumber(h), GRFH.DEFAULT_H, "GlassRaidFrames.xml height = Header.DEFAULT_H")
 end
 
-eq(GlassRaidFrames.MEASURED_ON_BUILD, "1.60.1.70338", "MEASURED_ON_BUILD")
-
 -- The packager replaces its version keyword in every shipped file, so a
 -- literal one in Lua would turn into the release tag (AltStable's bug).
 for _, f in ipairs(tocFiles()) do
     check(not io.open(f):read("*a"):find("@project-version@", 1, true), "no literal version keyword in " .. f)
 end
 
--- The newer-build warning is for dev copies only; a release stays quiet.
-local function warned(version, build)
+-- No addon announces the build it was checked on (root CLAUDE.md, "Forever API
+-- reference and new client builds"; #96): a dev copy on another build logs in
+-- without a word about the build.
+do
     WoW.reset()
-    WoW.addonVersion = version
+    WoW.addonVersion = "dev"
     local real = GetBuildInfo
-    GetBuildInfo = function() return "1.60.1", build, "Sep 23 2026", 16001 end
+    GetBuildInfo = function() return "1.60.1", "99999", "Sep 23 2026", 16001 end
     loadAddon()
+    WoW.chat = {}
+    WoW.fire("PLAYER_ENTERING_WORLD", true, false)
     GetBuildInfo = real
+    local said = {}
     for _, line in ipairs(WoW.chat) do
-        if line:find("is newer than", 1, true) then return true end
+        if line:find("99999", 1, true) or line:lower():find("build", 1, true) then said[#said + 1] = line end
     end
-    return false
+    eq(table.concat(said, " | "), "", "a dev copy on another build says nothing about it at login")
 end
-check(warned("dev", "99999"), "dev copy warns on a newer build")
-check(warned("@" .. "project-version" .. "@", "99999"), "unpackaged checkout warns on a newer build")
-check(warned(nil, "99999"), "unreadable version counts as dev")
-check(not warned("v1.2.0", "99999"), "release does not warn on a newer build")
-check(not warned("dev", "70338"), "no warning on the measured build")
 
 -- Every texture the material names ships with the library (Libs\LibGlass-1.0\Media
 -- in the package; the checkout's Media/ here). Our Media/ holds only our own sound.

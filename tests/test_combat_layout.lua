@@ -59,7 +59,7 @@ check(childFor("raid6") ~= nil, "raid members appear in combat")
 eq(L.set, GRF.Layout.ROW, "the set stays until combat ends (both sets list everyone)")
 WoW.SetUnit("raidpet3", nil)
 roster(false, "raid3")
-WoW.fireAllRegistered(); flush(); WoW.tick(0.3)
+WoW.fireAllRegistered(WoW.modelledUnits()); flush(); WoW.tick(0.3)
 eq(#WoW.blocked, 0, "no protected frame touched by any event in combat (" .. table.concat(WoW.blocked, ", ") .. ")")
 
 -- Nothing of ours moves or changes in combat: every setting waits.

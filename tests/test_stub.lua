@@ -20,7 +20,12 @@ eq(seen.PLAYER_REGEN_ENABLED, false, "and off when PLAYER_REGEN_ENABLED does")
 -- Every protected method: refused to insecure code on a protected frame in
 -- combat, applied otherwise, and applied for the client's own code.
 local secure = CreateFrame("Button", "StubSecure", UIParent, "SecureFrameTemplate")
-local plainFrame = CreateFrame("Frame", "StubPlain", UIParent)
+-- A Button, not a Frame: RegisterForClicks, Enable, Disable and SetEnabled are
+-- Button methods, and the kit reads a method only on the types the build gives
+-- it (WowTestKit #128). It isn't protected, as a plain frame isn't.
+local plainFrame = CreateFrame("Button", "StubPlain", UIParent)
+-- Movable, or StartMoving errors, as on the client (the kit's, WowTestKit #89).
+secure:SetMovable(true); plainFrame:SetMovable(true)
 local ARGS = { SetPoint = { "CENTER", UIParent, "CENTER", 0, 0 }, SetAllPoints = { UIParent }, ClearPoint = { "CENTER" },
     SetWidth = { 10 }, SetHeight = { 10 }, SetSize = { 10, 10 }, SetScale = { 2 }, SetFrameStrata = { "HIGH" },
     SetFrameLevel = { 5 }, SetFixedFrameStrata = { true }, SetFixedFrameLevel = { true }, SetToplevel = { true },

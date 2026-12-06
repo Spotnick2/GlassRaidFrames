@@ -6,6 +6,7 @@
 ## Dependencies: ForeverProbe
 ## OptionalDeps: GlassRaidFrames
 ## SavedVariables: RaidProbeDB
+## X-FP-Globals: RaidProbe_HeaderChildAttribute, RaidProbe_LayoutAttribute
 
 RaidProbe.xml
 RaidProbe.lua

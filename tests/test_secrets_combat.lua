@@ -34,7 +34,7 @@ WoW.secretFields = { name = true, class = true, guid = true, role = true, leader
                      raidTarget = true, isUnit = true }
 WoW.fire("GROUP_ROSTER_UPDATE"); WoW.layoutHeaders(); WoW.flushTimers(); flush()
 WoW.SetUnit("raid40", nil); WoW.layoutHeaders(); WoW.fire("GROUP_ROSTER_UPDATE"); WoW.flushTimers(); flush()
-WoW.fireAllRegistered(); flush(); WoW.tick(0.3); flush()
+WoW.fireAllRegistered(WoW.modelledUnits()); flush(); WoW.tick(0.3); flush()
 local keys = {}
 for k in pairs(GRF.paintFailures) do keys[#keys + 1] = k end
 eq(#keys, 0, "no painter failed on a secret value (" .. table.concat(keys, ", ") .. ")")
