@@ -129,11 +129,12 @@ frames failed to build or register.
 ## Development
 
 Lua 5.1, no build step. The tests run with a plain Lua 5.1 and a LibGlass checkout next to this
-one (`..\LibGlass`, or `$env:LIBGLASS`):
+one (`..\LibGlass`, or `$env:LIBGLASS`). Without `-SiblingLibs`, the deploy takes LibGlass at its
+`.pkgmeta` pin through the author's workspace tool (`References\Tools\Use-LibAt.ps1`):
 
 ```powershell
 pwsh tests\run.ps1        # syntax check plus every tests\test_*.lua
-pwsh Tools\deploy.ps1     # the addon and its LibGlass (at the .pkgmeta pin; -SiblingLibs for ..\LibGlass) into your AddOns folder
+pwsh Tools\deploy.ps1 -SiblingLibs   # the addon and ..\LibGlass into your AddOns folder
 ```
 
 ## Licence

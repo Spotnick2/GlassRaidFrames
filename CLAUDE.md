@@ -635,7 +635,8 @@ The tests take the LibGlass checkout from `$env:LIBGLASS`, else `..\LibGlass`, a
 without one. The deploy takes LibGlass at its `.pkgmeta` pin (#101): a clean cached copy from
 `References\Tools\Use-LibAt.ps1 -Pin -KeepSet -PassThru`, whose commit it prints. A set
 `$env:LIBGLASS` wins (`Use-LibAt.ps1 -Lib LibGlass -PR <n> -Deploy`), `-SiblingLibs` takes
-`..\LibGlass` as it is, and a pin that can't be resolved deploys nothing. Both warn when the
+`$env:LIBGLASS`, else `..\LibGlass`, as it is, and a pin that can't be resolved deploys nothing.
+The default needs this workspace's `References` tool; `-SiblingLibs` works without it. Both warn when the
 library isn't at the pin.
 
 - **Default AddOns path:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
@@ -805,8 +806,9 @@ stub does more than mock:
 - `test_methods.lua` exercises the addon, then `Kit.checkMethods` checks each recorded
   `Type:Method` exists on that widget type in the pinned build; the aura container's mixin
   methods are allowed one by one, each citing Blizzard's source.
-- `WoW.fireAllRegistered()` fires every registered event once per modelled unit and once for
-  `"player"` (the engine registers its unit events plainly; WowTestKit #94).
+- `WoW.fireAllRegistered(WoW.modelledUnits())` fires every registered event once per modelled
+  unit and once for `"player"` (the kit's, WowTestKit #94). Pass the units: the engine registers
+  its unit events plainly, and without them its handler gets no unit and paints nothing.
 - **FINDING (#97):** the harness's `done` lets through exactly the `/grf` help and usage lines
   with a bare `|`, until #97 doubles them; any other stray still fails.
 - `loadAddon` loads with the group layout **off** (the tests before #69 cover the legacy grid);

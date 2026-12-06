@@ -165,4 +165,16 @@ eq(hid, 1, "a child hidden by the header fires OnHide")
 eq(hidSecure, false, "with the hook running insecurely")
 WoW.leaveCombat()
 
+-- Anchors and drags, as the client keeps them: one "ALL" anchor however often
+-- it's set, and a resize ends without moving the frame.
+local box = CreateFrame("Frame", nil, UIParent)
+box:SetAllPoints(UIParent); box:SetAllPoints(UIParent)
+eq(box:GetNumPoints(), 1, "SetAllPoints twice is one anchor")
+box:SetMovable(true)
+box:StartSizing("BOTTOMRIGHT"); box:StopMovingOrSizing()
+check(not box._sizing and box._sizingPoint == nil, "a resize stops")
+eq(box._points[1][1], "ALL", "and leaves the anchors as they were")
+box:StartMoving(); box:StopMovingOrSizing()
+check(not box._moving and box._points[1][1] == "TOPLEFT", "a drag stops where it was left")
+
 done("test_stub")

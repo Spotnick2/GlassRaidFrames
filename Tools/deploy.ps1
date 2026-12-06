@@ -118,7 +118,7 @@ function Deploy-Addon {
     $dest = Join-Path $AddOnsPath "GlassRaidFrames"
     $LibGlass = Resolve-LibGlass
     if ($env:LIBGLASS -and -not $SiblingLibs) {
-        Write-Host "  LibGlass from `$env:LIBGLASS = $LibGlass, not the .pkgmeta pin" -ForegroundColor Yellow
+        Write-Host "  LibGlass kept from `$env:LIBGLASS = $LibGlass (a variable already set wins over the pin)" -ForegroundColor Yellow
     }
     if (-not (Test-Path -LiteralPath (Join-Path $LibGlass "Tools\deploy.ps1"))) {
         Write-Error "LibGlass checkout not found at $LibGlass (clone github.com/Spotnick2/LibGlass there, or set `$env:LIBGLASS)"

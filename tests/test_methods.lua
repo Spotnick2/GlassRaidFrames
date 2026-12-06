@@ -103,7 +103,8 @@ WoW.tick(1)
 -- list exact: anything else missing from the build still fails. The kit
 -- records an intrinsic's calls on its base type, so the container's are
 -- allowed on Frame (WowTestKit #85): a plain Frame calling one would pass
--- too, which only an aura container does in this addon.
+-- too, which only an aura container does in this addon. WowTestKit #141
+-- asks for allow keys by intrinsic.
 local SRC = "Interface/AddOns/Blizzard_AuraContainer/"
 local allow = {
     ["Frame:SetUnit"] = SRC .. "Blizzard_AuraContainer.lua:40 (AuraContainerSharedMixin)",

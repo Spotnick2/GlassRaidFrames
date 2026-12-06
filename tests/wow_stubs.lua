@@ -161,22 +161,32 @@ WoW.templates.SecureGroupPetHeaderTemplate = function(w) header(w, true) end
 -- without the kit's own refusal (above).
 function Methods.Show(w) WoW.setShown(w, true) end
 function Methods.Hide(w) WoW.setShown(w, false) end
--- A point already set is replaced, as the client does and the kit now does
--- too. WowTestKit #140: the kit's SetPoint and ClearAllPoints refuse again
--- with its local check, which skips our WoW.refused, so the client's own
--- header code would be refused in combat: given again here without it.
-function Methods.SetPoint(w, point, ...)
+-- WowTestKit #140: the kit's SetPoint and ClearAllPoints refuse again with
+-- its local check, which skips our WoW.refused, so the client's own header
+-- code would be refused in combat: given again here without it. A point
+-- already set is replaced, as the client and the kit do (SetAllPoints's
+-- { "ALL", rel } is one point).
+local function dropPoint(w, point)
     for i = #w._points, 1, -1 do
         if w._points[i][1] == point then table.remove(w._points, i) end
     end
+end
+function Methods.SetPoint(w, point, ...)
+    dropPoint(w, point)
     table.insert(w._points, { point, ... })
 end
 function Methods.ClearAllPoints(w) w._points = {} end
-function Methods.SetAllPoints(w, rel) table.insert(w._points, { "ALL", rel }) end
--- Where a drag "left" the frame: the movers' tests read the position.
+function Methods.SetAllPoints(w, rel)
+    dropPoint(w, "ALL")
+    table.insert(w._points, { "ALL", rel })
+end
+-- The kit's, plus where a drag "left" the frame: the movers' tests read the
+-- position. A resize doesn't move it.
 function Methods.StopMovingOrSizing(w)
-    w._moving = false
-    w._points = { { "TOPLEFT", "UIParent", "BOTTOMLEFT", 111, 222 } }   -- where the drag "left" it
+    if w._moving then
+        w._points = { { "TOPLEFT", "UIParent", "BOTTOMLEFT", 111, 222 } }   -- where the drag "left" it
+    end
+    w._moving, w._sizing, w._sizingPoint = false, false, nil
 end
 function Methods.ClearAttribute(w, k) w._attrs[k] = nil end
 function Methods.ClearAttributes(w) w._attrs = {} end
@@ -273,8 +283,8 @@ function Methods.ClearModel(m) m._modelUnit = nil end
 -- dump, shipped by DinoUF on Forever). It records its groups and, as the
 -- client does, builds a first batch of 10 buttons at once, running
 -- initializeFrame on each (FrameCreationBatchSize, CreateFrameBatch).
--- The kit's own CustomAuraContainerTemplate sets slot and unit methods on the
--- frame, which win over these, and has no aura groups. The addon's debuff row
+-- WowTestKit #141: the kit's own CustomAuraContainerTemplate sets slot and
+-- unit methods on the frame, which win over these, and has no aura groups. The addon's debuff row
 -- is a group, and the tests read this model (groups, slots' specs, the call
 -- order), so ours replaces the kit's: the methods below do the work.
 WoW.templates.CustomAuraContainerTemplate = function() end
@@ -348,11 +358,11 @@ function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 function GetBuildInfo() return "1.60.1", "70338", "Sep 23 2026", 16001 end
 function IsShiftKeyDown() return WoW.shift end
 function IsAltKeyDown() return WoW.alt == true end
--- FrameXML's SecureStateDriver.lua: recorded, not evaluated; refused to
--- insecure code in combat (secureApi above). The kit has drivers now
--- (WowTestKit #77), but they're evaluated, where these tests set the
--- holder's visibility themselves, and its refusal ignores WoW.secureCode
--- (WowTestKit #140): kept until this repo moves to the kit's model.
+-- WowTestKit #140: the kit's state drivers (#77) refuse on WoW.combat alone,
+-- ignoring WoW.secureCode, and they're evaluated, where these tests set the
+-- holder's visibility themselves: kept until this repo moves to the kit's
+-- model. FrameXML's SecureStateDriver.lua: recorded, not evaluated; refused
+-- to insecure code in combat (secureApi above).
 function RegisterUnitWatch(frame) if secureApi("RegisterUnitWatch") then WoW.unitWatch[frame] = true end end
 function UnregisterUnitWatch(frame)
     if secureApi("UnregisterUnitWatch") then WoW.unitWatch[frame] = nil; frame._unwatched = true end
@@ -369,8 +379,9 @@ function UnregisterAttributeDriver(frame, attribute)
 end
 -- Blizzard_RestrictedAddOnEnvironment/SecureHandlers.lua:602. The snippet is
 -- recorded, not run: a test runs it with its own handle stubs. In combat the
--- API errors for anyone (handlerApi above). The kit wraps OnEnter, OnLeave
--- and OnHide now and runs the snippets (WowTestKit #93), but the tests read
+-- API errors for anyone (handlerApi above).
+-- WowTestKit #93: the kit wraps OnEnter, OnLeave and OnHide now and runs the
+-- snippets, but the tests read
 -- these records (frame._wraps, _executed, _refs): moving them to the kit's
 -- WoW.enter / WoW.leave and WoW.overrideBindings is this repo's own change
 -- (#99). The kit also records a call in combat where this one errors.
