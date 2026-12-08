@@ -755,7 +755,7 @@ local function slash(msg)
     elseif cmd == "failures" then
         failures()
     elseif cmd == "version" then
-        say("client " .. API.ClientBuild() .. ", measured on " .. GRF.MEASURED_ON_BUILD)
+        say("client " .. API.ClientBuild())
     else
         say("/grf options - the settings (Options > AddOns)")
         say("/grf clickcast - the click-casting editor; /grf clickcast all|ours - on every unit frame, or our tiles only; /grf clickcast copy <role> - that role's bindings into an empty list")
@@ -779,7 +779,7 @@ local function slash(msg)
         end
         say("/grf blizzard - toggle hiding Blizzard's party/raid frames")
         say("/grf failures - what failed to build or register")
-        say("/grf version - client build vs the measured one")
+        say("/grf version - the client build")
     end
 end
 
@@ -826,13 +826,6 @@ boot:SetScript("OnEvent", function(_, event, arg1, arg2)
         end, "frames will appear when combat ends")
         -- Talents arrive after load (PLAYER_TALENT_UPDATE at login, measured).
         GRF.roleWatcher = Role.Watch(function() evaluateRole(false) end, API.RegisterEvents)
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        -- arg1 = isInitialLogin: warn at a real login, never on /reload. Dev
-        -- copies only: re-measuring the client is a chore a player can't do.
-        if arg1 and API.IsDevBuild() and API.ClientBuild() ~= GRF.MEASURED_ON_BUILD then
-            say("client build " .. API.ClientBuild() .. " is newer than the one this addon was measured on ("
-                .. GRF.MEASURED_ON_BUILD .. "). Things may misbehave until it is re-checked.")
-        end
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- The lockdown is already on here (Retail's order; FOREVER-PROBE item
         -- 18.1 measures it on Forever): plain Lua and insecure frames only.
@@ -853,7 +846,7 @@ boot:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
     end
 end)
-API.RegisterEvents(boot, { "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+API.RegisterEvents(boot, { "ADDON_LOADED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
                            "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" })
 
 GRF._test = { runPending = runPending, pending = function() return pending, order end }

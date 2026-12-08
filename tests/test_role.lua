@@ -214,9 +214,9 @@ eq(#announced, 0, "nothing is announced without a placed grid")
 WoW.reset()
 UIParent._width, UIParent._height = 1365, 768
 party(1)
-WoW.refuseEvents = { TRAIT_CONFIG_UPDATED = true }
+WoW.REFUSED_EVENTS.TRAIT_CONFIG_UPDATED = true   -- the kit refuses it, as the client may (WowTestKit #79)
 GRF = loadAddon()
-WoW.refuseEvents = nil
+WoW.REFUSED_EVENTS.TRAIT_CONFIG_UPDATED = nil
 local reported = false
 for _, line in ipairs(GRF.eventFailures) do if line:find("TRAIT_CONFIG_UPDATED") then reported = true end end
 check(reported, "a refused talent event shows in /grf failures")

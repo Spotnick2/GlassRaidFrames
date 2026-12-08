@@ -1,6 +1,6 @@
 # WowTestKit for these tests: the commit, and the client build to test against.
-# build: 70959, the kit's newest. GlassRaidFrames' MEASURED_ON_BUILD is 70338,
-# older than any build the kit has data for (its oldest is 70450).
-sha=3cba24fd68e35758c19671bcedfefa9ad228c60f
+# build: moves only at an Interface bump, or when a test needs a newer build's
+# data (root CLAUDE.md, "Forever API reference and new client builds").
+sha=278dce9ddd26c852448af3052a4c2f06223c5126
 build=70959
 api=2

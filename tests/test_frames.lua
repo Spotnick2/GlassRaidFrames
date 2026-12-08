@@ -33,7 +33,7 @@ local c1 = H.children[1]
 eq(c1:GetAttribute("*type1"), "target", "any-modifier left click targets")
 eq(c1:GetAttribute("*type2"), "togglemenu", "any-modifier right click opens the menu")
 eq(c1:GetAttribute("type1"), nil, "no unmodified-only binding")
-eq(c1._clicks and c1._clicks[1], "AnyUp", "unit buttons take the up edge only")
+eq(c1._registeredClicks and c1._registeredClicks[1], "AnyUp", "unit buttons take the up edge only")
 check(c1.body and not c1.body._protected, "the visuals live on an insecure body")
 
 -- Party: the player and party1-2 in header 1's column, the rest empty.
