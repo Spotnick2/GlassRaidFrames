@@ -53,15 +53,15 @@ end
 
 -- No addon announces the build it was checked on (root CLAUDE.md, "Forever API
 -- reference and new client builds"; #96): a dev copy on another build logs in
--- without a word about the build.
+-- without a word about the build. The chat is read from the whole login
+-- sequence loadAddon fires (WoW.reset clears it first), so any login handler
+-- counts, once or not (Codex on #102).
 do
     WoW.reset()
     WoW.addonVersion = "dev"
     local real = GetBuildInfo
     GetBuildInfo = function() return "1.60.1", "99999", "Sep 23 2026", 16001 end
     loadAddon()
-    WoW.chat = {}
-    WoW.fire("PLAYER_ENTERING_WORLD", true, false)
     GetBuildInfo = real
     local said = {}
     for _, line in ipairs(WoW.chat) do
