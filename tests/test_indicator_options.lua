@@ -5,7 +5,8 @@ dofile("tests/harness.lua")
 
 local NAMES = { [139] = "Renew", [17] = "Power Word: Shield", [10060] = "Power Infusion", [6346] = "Fear Ward",
                 [1022] = "Blessing of Protection", [6940] = "Blessing of Sacrifice", [29166] = "Innervate",
-                [467] = "Thorns", [774] = "Rejuvenation", [8936] = "Regrowth", [2061] = "Flash Heal" }
+                [467] = "Thorns", [774] = "Rejuvenation", [8936] = "Regrowth", [2061] = "Flash Heal",
+                [401859] = "Prayer of Mending", [1240827] = "Prayer of Mending" }
 rawset(_G, "C_Spell", { GetSpellName = function(id) return NAMES[id] end,
                         GetSpellTexture = function(id) return NAMES[id] and 100000 + id or nil end })
 local cursor
@@ -81,6 +82,8 @@ ui.enabled._checked = true; click(ui.enabled)
 -- Spells: listed, reordered, removed, added by ID or by drag.
 eq(ui.spellRows[1].name._text, "Renew", "spell rows")
 eq(ui.spellRows[2].id._text, "17", "with their IDs")
+eq(ui.spellRows[3].name._text, "Prayer of Mending", "Prayer of Mending is a priest default")
+click(ui.spellRows[3].remove)   -- the steps below edit Renew and Shield
 click(ui.spellRows[2].up)
 eq(table.concat(find("myheals").spells, ","), "17,139", "moved up")
 eq(slots(p1, "myheals").s1.spec.candidateFilters.includeSpellIDs[17], true, "the first spot now tracks Shield")
@@ -253,6 +256,17 @@ ui.idBox:SetText("9910"); click(ui.idAdd)
 eq(thorns.spells[1], 467, "stored by its family's first rank")
 eq(#GRF.Indicators.Family(9910), 6, "a known rank resolves to its whole family")
 check(slots(p1, "custom1").s1.spec.candidateFilters.includeSpellIDs[467], "the slot matches rank 1 too")
+click(ui.delete); click(ui.delete)
+
+-- Prayer of Mending's buff has other IDs than the spell cast: dragging the
+-- top rank from the spellbook stores rank 1 and matches every rank's buff.
+click(ui.add)
+local pom = find("custom1")
+cursor = 1240827
+ui.drop._scripts.OnReceiveDrag(ui.drop)
+eq(pom.spells[1], 401859, "PoM dragged: stored by its first rank")
+local pomIds = slots(p1, "custom1").s1.spec.candidateFilters.includeSpellIDs
+check(pomIds[401877] and pomIds[1240848] and pomIds[1240849], "the slot matches the buff on the target, every rank")
 click(ui.delete); click(ui.delete)
 
 -- A centred debuff row is centred on the tile (Codex review): its left edge

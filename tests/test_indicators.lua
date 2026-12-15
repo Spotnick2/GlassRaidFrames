@@ -28,7 +28,13 @@ local p1 = childFor("party1")
 local heals = entries(p1).myheals
 check(heals and heals.kind == "icons", "my heals built on party1")
 local s1, s2 = slots(heals).s1, slots(heals).s2
-eq(count(slots(heals)), 2, "one slot per spell (Renew, Shield): 1 button each")
+eq(count(slots(heals)), 3, "one slot per spell (Renew, Shield, Prayer of Mending): 1 button each")
+local pom = slots(heals).s3
+eq(pom.filter, "HELPFUL|PLAYER", "only my Prayer of Mending")
+local pomIds = pom.spec.candidateFilters.includeSpellIDs
+check(pomIds[401877] and pomIds[1240848] and pomIds[1240849],
+    "Prayer of Mending matches the buff it leaves (not the cast's IDs alone), every rank")
+check(pom.frame.grf and pom.frame.grf.count, "its charges show as the stack count")
 eq(s1.filter, "HELPFUL|PLAYER", "only my Renew")
 eq(s2.filter, "HELPFUL|PLAYER", "only my Shield")
 local renew = s1.spec.candidateFilters.includeSpellIDs
@@ -126,7 +132,7 @@ eq(slots(heals).s2.enabled, false, "the removed spell's slot is switched off")
 find("myheals").spells = { 139, 17 }
 Ind.Apply()
 eq(slots(heals).s2.enabled, true, "re-added: the slot comes back on")
-eq(count(slots(heals)), 2, "without a new slot")
+eq(count(slots(heals)), 3, "without a new slot")
 find("myheals").mine = false
 Ind.Apply()
 eq(slots(heals).s1.filter, "HELPFUL", "'only mine' off: the filter follows")
@@ -282,8 +288,8 @@ GRF.paintFailures["aura slot"] = nil
 Ind.Apply()
 eq(GRF.paintFailures["aura slot"], nil, "the next apply doesn't re-add the key")
 eq(GRF.paintFailures["indicator myheals"], nil, "(nor fail the indicator)")
-eq(qh.slots, 3, "the slot is adopted")
-check(slots(qh).s3.spec.candidateFilters.includeSpellIDs[25299], "and given its spell's ranks")
+eq(qh.slots, 4, "the slot is adopted")
+check(slots(qh).s4.spec.candidateFilters.includeSpellIDs[25299], "and given its spell's ranks")
 table.remove(find("myheals").spells)
 
 -- /grf ind keeps the key's case.
