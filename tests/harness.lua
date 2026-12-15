@@ -128,9 +128,12 @@ function loadAddon(opts)
     return GlassRaidFrames
 end
 
--- Chat lines printed since the last call.
-local seenChat = 0
+-- Chat lines printed since the last call. WoW.reset() gives the chat a new
+-- table: counting starts over with it, or the lines of a reloaded addon
+-- would be skipped up to the old count (#106).
+local seenChat, seenTable = 0, nil
 function newChat()
+    if WoW.chat ~= seenTable then seenChat, seenTable = 0, WoW.chat end
     local lines = {}
     for i = seenChat + 1, #WoW.chat do lines[#lines + 1] = WoW.chat[i] end
     seenChat = #WoW.chat

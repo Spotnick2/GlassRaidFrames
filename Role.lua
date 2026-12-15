@@ -135,6 +135,11 @@ function Role.FromTalents(class)
     return Role.FromPoints(roles, sums)
 end
 
+-- The player's role from talents, or nil while the talent API doesn't answer.
+function Role.TalentRole()
+    return Role.FromTalents(playerClass())
+end
+
 -- The role in effect and where it came from: "manual", "talents",
 -- "remembered" or "class". `manual` is the saved per-character pick ("auto"
 -- or nil = none). `remembered` is the last role the talents gave (the caller
