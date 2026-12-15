@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.1.2 - 2026-12-15
+
+- Priests see their Prayer of Mending on whoever holds it, with the charges left, next to Renew
+  and Power Word: Shield. If you already used Glass Raid Frames on a priest, add it once: on the
+  Indicators page (Options), select "My heals" and drag Prayer of Mending from your spellbook into
+  its spells. Or use `/grf ind reset`, which puts all your priest indicators back to the defaults.
+- Your heal icons sit a little lower, so a third one doesn't cover the raid mark. If you had
+  moved them yourself, they stay where you put them.
+- If you picked a role by hand and respec to another one, chat now says so and how to follow your
+  talents (`/grf role auto`). Before, the old role and its key bindings stayed without a word.
+- With the role on auto, talent points you've placed but not applied no longer change your role.
+  It changes when you apply them.
+- Names and numbers use fonts with the right characters on Korean and Chinese clients.
+
 ## v0.1.1 - 2026-11-17
 
 - Pet frames show your own heals on the pet: your Renew and Power Word: Shield (Rejuvenation and

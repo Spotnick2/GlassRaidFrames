@@ -36,17 +36,20 @@ and up to two debuffs.
 `/grf nick <nickname>` on your target, or in Options; it follows that character on all your
 characters.
 
-**Indicators.** Your own Renew and Power Word: Shield (Rejuvenation and Regrowth for druids) show
-top-right, only yours. Important buffs from others (Blessing of Protection, Power Infusion,
-Blessing of Sacrifice, Innervate, Fear Ward, Thorns) show top-left. The Indicators page under
-Options adds your own: pick the spells (drag them from your spellbook or type an ID), only yours
-or anyone's, a spot on the frame, icons or a coloured square, with a live preview. They're set up
-once per class and shared by all your characters of that class (`/grf ind`).
+**Indicators.** Your own Renew, Power Word: Shield and Prayer of Mending, with its charges
+(Rejuvenation and Regrowth for druids), show top-right, only yours. Important buffs from others
+(Blessing of Protection, Power Infusion, Blessing of Sacrifice, Innervate, Fear Ward, Thorns) show
+top-left. The Indicators page under Options adds your own: pick the spells (drag them from your
+spellbook or type an ID), only yours or anyone's, a spot on the frame, icons or a coloured square,
+with a live preview. They're set up once per class and shared by all your characters of that class
+(`/grf ind`).
 
 **Settings per role.** Healer, caster, melee or tank, read from your talent points (a priest's
 Discipline and Holy count together as healer), or picked by hand per character (`/grf role`).
 Each role keeps its own position, frame size, pets, layout and click-cast bindings. When your
-talents move you to a role with no bindings yet, you're offered a copy of the old role's.
+talents move you to a role with no bindings yet, you're offered a copy of the old role's. A role
+picked by hand stays until you change it: if you respec to another one, chat tells you, and
+`/grf role auto` follows your talents again.
 
 ### Click-casting
 

@@ -17,7 +17,7 @@ manual-changelog:
 externals:
   Libs/LibGlass-1.0:
     url: https://github.com/Spotnick2/LibGlass
-    tag: r11
+    tag: r12
 
 # YAML list, not markdown bullets. Every pattern matches the WHOLE path from
 # the package root (release.sh's match_pattern is a shell `case`), so the
@@ -31,7 +31,8 @@ ignore:
   - CLAUDE.md
   - README.md
   - CHANGELOG.md
-  # Untracked (.git/info/exclude): the CurseForge and Wago description.
+  # The CurseForge and Wago description: tracked since v0.1.2, pasted there by
+  # hand, never shipped.
   - README.curseforge.md
   # CurseForge's packager, which builds the release, does NOT honour the
   # library's own .pkgmeta ignores (measured in Priestly's published zip,

@@ -2,7 +2,7 @@
 -- (clean, saying so, on an older copy), clean or classic on request, and a
 -- clear or smoked body, built once at load from the saved choice (GRF.Glass
 -- forwards to that instance). Each boot below is a fresh load, as after
--- /reload. The pin is r11; an older checkout takes the fallback path.
+-- /reload. The pin is r12; an older checkout takes the fallback path.
 dofile("tests/wow_stubs.lua")
 dofile("tests/harness.lua")
 

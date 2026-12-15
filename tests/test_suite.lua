@@ -2,7 +2,7 @@
 -- Pearl preset only when Glass UI's Theme says so and the winning LibGlass is
 -- r11 or newer; anything else is the local look exactly as before, and the
 -- saved look and body are never touched. Each boot is a fresh load, as after
--- /reload. On r11 (the pin) Pearl is LibGlass's own; an older copy is modelled
+-- /reload. On r11+ (the pin is r12) Pearl is LibGlass's own; an older copy is modelled
 -- by lowering the MINOR. Against an older checkout, Pearl is faked as clean
 -- marked with r11's inst.preset, and the MINOR raised.
 dofile("tests/wow_stubs.lua")
