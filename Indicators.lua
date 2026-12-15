@@ -46,6 +46,7 @@ Ind.MAX_INDICATORS = 10   -- the page lists 10
 Ind.MIN_SIZE, Ind.MAX_SIZE = 6, 32
 Ind.MAX_DEBUFFS = 10
 Ind.PET_DEBUFFS = 2       -- a 64x28 pet tile: two debuffs end left of My heals' second icon
+Ind.PET_HEALS = 2         -- and an icon row's first two spots, which fill the rest of its width
 Ind.OFFSET = 200        -- |x|, |y| bound
 
 -- Call obj:method(...); a missing method or a throw is recorded, never raised.
@@ -486,15 +487,26 @@ end
 
 -- What tile b shows of indicator ind, or nil. A pet tile (28 tall in a raid)
 -- has room for one row of icons: it shows what you cast on it (the "only
--- mine" indicators) and a debuff row of at most Ind.PET_DEBUFFS (#92).
+-- mine" indicators) and a debuff row of at most Ind.PET_DEBUFFS (#92), and
+-- the first Ind.PET_HEALS spots of an icon row (a priest's third, Prayer of
+-- Mending, would sit over the debuffs: Codex on #105).
 local function forTile(b, ind)
     if not (ind.enabled and Ind.Supported(ind)) then return nil end
     if not b.isPet then return ind end
-    if ind.kind ~= "debuffs" then return ind.mine and ind or nil end
-    if ind.max <= Ind.PET_DEBUFFS then return ind end
+    if ind.kind ~= "debuffs" then
+        if not ind.mine then return nil end
+        if ind.kind ~= "icons" or #ind.spells <= Ind.PET_HEALS then return ind end
+    elseif ind.max <= Ind.PET_DEBUFFS then
+        return ind
+    end
     local v = {}
     for k, val in pairs(ind) do v[k] = val end
-    v.max = Ind.PET_DEBUFFS
+    if ind.kind == "debuffs" then
+        v.max = Ind.PET_DEBUFFS
+    else
+        v.spells = {}
+        for i = 1, Ind.PET_HEALS do v.spells[i] = ind.spells[i] end
+    end
     return v
 end
 

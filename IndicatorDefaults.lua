@@ -36,9 +36,12 @@ D.FAMILIES = {
 -- The tracked heals, top-right, only mine (other people's heals never show:
 -- incoming heals already cover them). One fixed spot per spell (owner's
 -- pick: slots cost 1 button, rows 10 per tile; FOREVER-PROBE item 10).
+-- Below the raid mark, which straddles the top edge (6 above, 6 below): at
+-- y = -3 a priest's third icon covered it on an 80-wide tile (Codex on #105).
+-- Received's row, mirrored.
 local function myHeals(spells)
     return { key = "myheals", name = "My heals", kind = "icons", aura = "HELPFUL", mine = true,
-             enabled = true, anchor = "TOPRIGHT", x = -3, y = -3, size = 12, grow = "LEFT",
+             enabled = true, anchor = "TOPRIGHT", x = -3, y = -7, size = 12, grow = "LEFT",
              swipe = true, timer = false, spells = spells }
 end
 

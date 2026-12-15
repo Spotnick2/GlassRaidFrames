@@ -42,8 +42,19 @@ eq(count(renew), 10, "every Renew rank is matched")
 check(renew[139] and renew[25315], "lowest and highest Renew ranks")
 check(slots(heals).s2.spec.candidateFilters.includeSpellIDs[10901], "the top Shield rank")
 local pt1, pt2 = s1.frame._points[1], s2.frame._points[1]
-eq(pt1[1] .. " " .. pt1[4] .. " " .. pt1[5], "TOPRIGHT -3 -3", "Renew in the corner")
-eq(pt2[1] .. " " .. pt2[4] .. " " .. pt2[5], "TOPRIGHT -17 -3", "Shield next to it, growing left")
+eq(pt1[1] .. " " .. pt1[4] .. " " .. pt1[5], "TOPRIGHT -3 -7", "Renew in the corner")
+eq(pt2[1] .. " " .. pt2[4] .. " " .. pt2[5], "TOPRIGHT -17 -7", "Shield next to it, growing left")
+-- The raid mark straddles the top edge (12 tall, centred on it). On an
+-- 80-wide tile (raids of 21+) the third icon spans x 37-49 and the mark
+-- 34-46, so the row must start below the mark (Codex on #105).
+do
+    local mark = p1.indicators.mark
+    local mp = mark._points[1]
+    eq(mp[1] .. " " .. mp[3] .. " " .. mp[5], "CENTER TOP 0", "the mark is centred on the top edge")
+    local markBottom = mp[5] - mark._height / 2
+    local third = slots(heals).s3.frame._points[1]
+    check(third[5] < markBottom, "the third heal's top (" .. third[5] .. ") is below the mark's bottom (" .. markBottom .. ")")
+end
 check(pt1[2] == p1.body, "placed on the tile's body, never on the container")
 eq(s1.frame._width, 12, "icons sized from the setup")
 check(s1.frame.grf and s1.frame.grf.cd and s1.frame._cooldown == s1.frame.grf.cd, "the swipe is the client's")
@@ -93,13 +104,19 @@ check(slots(entries(pet).myheals).s1.filter:find("|PLAYER", 1, true), "only mine
 eq(entries(pet).debuffs.c._groups.grf_debuffs.spec.maxFrameCount, GRF.Indicators.PET_DEBUFFS, "a pet's debuff row is capped")
 eq(deb.c._groups.grf_debuffs.spec.maxFrameCount, 3, "a player's row keeps its max")
 check(find("debuffs").max == 3, "the saved setup is untouched")
--- The defaults on a raid pet tile (64x28): the two debuffs end left of My
--- heals' second icon, so nothing overlaps.
+-- The defaults on a raid pet tile (64x28): the two debuffs end left of the
+-- last heal icon a pet shows, so nothing overlaps. A priest's third heal
+-- (Prayer of Mending) would reach x 21 over the debuffs: pets show the first
+-- Ind.PET_HEALS spots (Codex on #105).
 do
+    local Ind = GRF.Indicators
+    eq(#find("myheals").spells, 3, "(a priest's My heals has three spells)")
+    eq(count(slots(entries(pet).myheals)), Ind.PET_HEALS, "a pet tile shows the first " .. Ind.PET_HEALS)
+    eq(count(slots(entries(p1).myheals)), 3, "a player's tile shows all three")
     local hs, ds, rowEnd = find("myheals").size, find("debuffs").size, nil
-    rowEnd = find("debuffs").x + GRF.Indicators.PET_DEBUFFS * ds + (GRF.Indicators.PET_DEBUFFS - 1) * GRF.Indicators.GAP
-    local secondLeft = 64 + find("myheals").x - (hs + GRF.Indicators.GAP) - hs
-    check(rowEnd < secondLeft, "debuffs end at " .. rowEnd .. ", My heals' second icon starts at " .. secondLeft)
+    rowEnd = find("debuffs").x + Ind.PET_DEBUFFS * ds + (Ind.PET_DEBUFFS - 1) * Ind.GAP
+    local lastLeft = 64 + find("myheals").x - (Ind.PET_HEALS - 1) * (hs + Ind.GAP) - hs
+    check(rowEnd < lastLeft, "debuffs end at " .. rowEnd .. ", the last heal icon on a pet starts at " .. lastLeft)
 end
 -- Edits reach pets through the cap: a smaller max as is, a larger one capped.
 GRF.Settings.EditIndicator(find("debuffs"), "max", 1); flush()
