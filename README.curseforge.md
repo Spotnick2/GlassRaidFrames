@@ -11,7 +11,7 @@ Install it and `/reload`: your party is in glass, and Blizzard's party and raid 
 ## New in v0.1.2
 
 - **Prayer of Mending:** priests see theirs on whoever holds it, with the charges left, as it
-  jumps from player to player.
+  jumps from player to player. Updating on a priest? The changelog says how to add it.
 - **No more forgotten roles:** if you picked a role by hand and respec to another one, chat tells
   you.
 - **Korean and Chinese clients** get fonts that have their characters.
@@ -22,10 +22,10 @@ Bind a spell to a mouse button or a key, point at a frame, and cast. No targetin
 
 - **Set it up in a minute.** Drag spells from your spellbook, or use **Quick Bind**: hover a
   spell, then press the key you want for it. Lower ranks and your own macros work too.
-- **Healers stay safe.** Your healing keys only work over a frame, so they never go to a stranger
-  who walks under your cursor. Off a frame, the key does its usual job.
+- **Healers stay safe by default.** Your healing keys only work over a frame, so they don't go to
+  a stranger who walks under your cursor. Off a frame, the key does its usual job.
 - **Damage dealers and tanks** can use their keys on whatever is under the cursor, in the world
-  too.
+  too. Each role can be switched to work either way.
 - **Your other frames join in.** The same bindings work on Blizzard's unit frames and on Glass
   Unit Frames.
 
@@ -49,7 +49,8 @@ Pets can have frames too, and you can give your friends nicknames.
 ## It changes when you do
 
 Healer, caster, melee or tank: each role keeps its own position, size, layout and bindings.
-Respec, and the frames follow your talents.
+With the role on Auto, the default, a respec switches the frames too. Or pick a role yourself, and
+it stays until you change it.
 
 ## Make it yours
 
