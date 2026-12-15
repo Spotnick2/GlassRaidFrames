@@ -86,6 +86,12 @@ function Role.TreePoints()
     local ok, configID = pcall(CT.GetActiveConfigID)
     configID = ok and plain(configID)
     if type(configID) ~= "number" then return nil end
+    -- currentRank counts points placed in the talent window but not applied:
+    -- no answer until they're applied or discarded (Codex on #107).
+    if TR.ConfigHasStagedChanges then
+        local okS, staged = pcall(TR.ConfigHasStagedChanges, configID)
+        if okS and plain(staged) == true then return nil end
+    end
     local okC, info = pcall(TR.GetConfigInfo, configID)
     local treeID = okC and type(info) == "table" and type(info.treeIDs) == "table" and info.treeIDs[1]
     if type(treeID) ~= "number" then return nil end
@@ -133,6 +139,12 @@ function Role.FromTalents(class)
     local sums = roles and Role.TreePoints()
     if not sums then return nil end
     return Role.FromPoints(roles, sums)
+end
+
+-- The player's role from talents, or nil while the talent API doesn't answer
+-- or talent changes wait to be applied.
+function Role.TalentRole()
+    return Role.FromTalents(playerClass())
 end
 
 -- The role in effect and where it came from: "manual", "talents",

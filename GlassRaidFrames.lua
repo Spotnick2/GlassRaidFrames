@@ -189,10 +189,31 @@ end
 -- "auto" included: Codex P2 on #85) or the first answer at load: no chat, no
 -- notice. Settling at login (class or remembered role, then the first talent
 -- answer) stays quiet otherwise.
+--
+-- Under a pick the talents don't choose the role, but a respec they disagree
+-- with says so, once (#106: a Shadow priest kept a forgotten healer pick and
+-- its keys). GRF.pickTalents is the session's last readable talent answer:
+-- the first one (login, /reload) is only recorded, and the line comes when
+-- it changes to a role other than the pick. talentRole follows it, so
+-- `auto` and the next load start from the real talents. A pick itself
+-- (`quiet`) only records: the player has just chosen.
+local function warnPick(role, quiet)
+    local talents = Role.TalentRole()
+    if not talents then return end
+    GRF.char.talentRole = talents
+    local before = GRF.pickTalents
+    GRF.pickTalents = talents
+    if before and talents ~= before and talents ~= role and not quiet then
+        say(("role: %s (picked), your talents say %s. /grf role auto to follow them.")
+            :format(role:lower(), talents:lower()))
+    end
+end
+
 local function evaluateRole(quiet)
     local previousSource, previous = GRF.roleSource, GRF.role
     local role, source = Role.Get(GRF.char.role, GRF.char.talentRole)
     if source == "talents" then GRF.char.talentRole = role end
+    if source == "manual" then warnPick(role, quiet) else GRF.pickTalents = nil end
     GRF.roleSource = source
     if role == previous then return end
     local respec = source == "talents" and (previousSource == "talents" or previousSource == "remembered")

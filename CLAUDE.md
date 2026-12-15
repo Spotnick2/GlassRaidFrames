@@ -168,8 +168,14 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
   4. a class default.
 
   Settling at login is quiet. Chat says "role: … (talents)" only on a respec (talents changing a
-  talent-given role). `Role.Watch(onChange, register)` takes the caller's reporting registrar
-  (`API.RegisterEvents`).
+  talent-given role). **Under a pick (#106)** the talents don't choose, but a respec they
+  disagree with says so once ("role: healer (picked), your talents say caster. /grf role auto
+  …", `warnPick`): `GRF.pickTalents` is the session's last readable talent answer
+  (`Role.TalentRole`), the first one only recorded, cleared when the role isn't picked. It also
+  keeps `talentRole` current under a pick. Points placed but not applied are no answer
+  (`C_Traits.ConfigHasStagedChanges`, in `Role.TreePoints`): `currentRank` counts them, so they
+  would warn early, or switch the role under `auto`. `Role.Watch(onChange, register)` takes the caller's
+  reporting registrar (`API.RegisterEvents`).
 
   **A role that changes by itself onto an empty binding list (#84)**: bindings are per role, so
   it looks like they were lost. When a talent event changes the role (never a `/grf role` pick,
