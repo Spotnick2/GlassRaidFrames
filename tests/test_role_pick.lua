@@ -8,6 +8,7 @@ dofile("tests/harness.lua")
 local COLUMNS = { { 1020, 1620, 2220, 2820 }, { 5020, 5620, 6220, 6820 }, { 9080, 9680, 10280, 10880 } }
 local ranks = { 0, 0, 0 }
 local readable = true   -- false: the talent API doesn't answer (loading screen)
+local staged = false    -- true: `ranks` holds points placed but not applied
 
 local function nodes()
     local list, info = {}, {}
@@ -24,6 +25,7 @@ local function nodes()
 end
 rawset(_G, "C_ClassTalents", { GetActiveConfigID = function() return readable and 88388 or nil end })
 rawset(_G, "C_Traits", {
+    ConfigHasStagedChanges = function() return staged end,
     GetConfigInfo = function(id) return { ID = id, treeIDs = { 1114 } } end,
     GetTreeNodes = function() return (nodes()) end,
     GetNodeInfo = function(_, nodeID) local _, info = nodes(); return info[nodeID] end,
@@ -125,6 +127,49 @@ eq(anyChat(), 0, "then Holy agrees with the pick")
 ranks = { 0, 0, 9 }
 WoW.fire("PLAYER_TALENT_UPDATE")
 eq(said(WARN), 1, "and Shadow again disagrees: said")
+
+-- Points placed in the talent window but not applied aren't a respec (Codex
+-- on #107): currentRank already counts them.
+ranks = { 0, 9, 0 }
+WoW.fire("PLAYER_TALENT_UPDATE")
+newChat()
+ranks, staged = { 0, 0, 9 }, true
+GRF.Settings.SetRole("healer")
+WoW.fire("PLAYER_TALENT_UPDATE")
+eq(said("talents say"), 0, "Shadow placed, not applied: neither the pick nor an event warns")
+eq(GRF.char.talentRole, "HEALER", "and the saved talent role stays the applied one")
+staged = false   -- Apply
+WoW.fire("TRAIT_CONFIG_UPDATED")
+eq(said(WARN), 1, "applied: the respec's warning wasn't used up")
+eq(GRF.char.talentRole, "CASTER", "and the saved talent role follows")
+ranks, staged = { 0, 9, 0 }, true
+GRF.Settings.SetRole("healer")
+ranks, staged = { 0, 0, 9 }, false   -- discard
+WoW.fire("PLAYER_TALENT_UPDATE")
+eq(said("talents say"), 0, "placed then discarded: nothing said")
+eq(GRF.char.talentRole, "CASTER", "nothing saved")
+
+-- A pick made before the respec's event reaches us: the choice is recorded
+-- silently, and the event that follows has nothing new.
+ranks = { 0, 9, 0 }
+WoW.fire("PLAYER_TALENT_UPDATE")
+newChat()
+ranks = { 0, 0, 9 }
+GRF.Settings.SetRole("healer")
+WoW.fire("PLAYER_TALENT_UPDATE")
+eq(said("talents say"), 0, "a pick is quiet, even the first to see new talents")
+
+-- Under auto, placed points don't switch the role either; applying them does.
+ranks = { 0, 9, 0 }
+WoW.fire("PLAYER_TALENT_UPDATE")
+GRF.Settings.SetRole("auto")
+eq(GRF.role, "HEALER", "auto: Holy")
+ranks, staged = { 0, 0, 9 }, true
+WoW.fire("PLAYER_TALENT_UPDATE")
+eq(GRF.role, "HEALER", "auto: Shadow placed, not applied, changes nothing")
+staged = false
+WoW.fire("TRAIT_CONFIG_UPDATED")
+eq(GRF.role, "CASTER", "auto: applied, the role follows")
 
 check(next(GRF.paintFailures) == nil, "no failures recorded")
 done("test_role_pick")

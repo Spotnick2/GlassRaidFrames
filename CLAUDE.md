@@ -172,7 +172,9 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
   disagree with says so once ("role: healer (picked), your talents say caster. /grf role auto
   …", `warnPick`): `GRF.pickTalents` is the session's last readable talent answer
   (`Role.TalentRole`), the first one only recorded, cleared when the role isn't picked. It also
-  keeps `talentRole` current under a pick. `Role.Watch(onChange, register)` takes the caller's
+  keeps `talentRole` current under a pick. Points placed but not applied are no answer
+  (`C_Traits.ConfigHasStagedChanges`, in `Role.TreePoints`): `currentRank` counts them, so they
+  would warn early, or switch the role under `auto`. `Role.Watch(onChange, register)` takes the caller's
   reporting registrar (`API.RegisterEvents`).
 
   **A role that changes by itself onto an empty binding list (#84)**: bindings are per role, so

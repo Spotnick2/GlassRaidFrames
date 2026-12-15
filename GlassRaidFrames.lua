@@ -195,16 +195,15 @@ end
 -- its keys). GRF.pickTalents is the session's last readable talent answer:
 -- the first one (login, /reload) is only recorded, and the line comes when
 -- it changes to a role other than the pick. talentRole follows it, so
--- `auto` and the next load start from the real talents. A pick itself never
--- warns: every evaluation records the answer, so the talents it sees haven't
--- changed.
-local function warnPick(role)
+-- `auto` and the next load start from the real talents. A pick itself
+-- (`quiet`) only records: the player has just chosen.
+local function warnPick(role, quiet)
     local talents = Role.TalentRole()
     if not talents then return end
     GRF.char.talentRole = talents
     local before = GRF.pickTalents
     GRF.pickTalents = talents
-    if before and talents ~= before and talents ~= role then
+    if before and talents ~= before and talents ~= role and not quiet then
         say(("role: %s (picked), your talents say %s. /grf role auto to follow them.")
             :format(role:lower(), talents:lower()))
     end
@@ -214,7 +213,7 @@ local function evaluateRole(quiet)
     local previousSource, previous = GRF.roleSource, GRF.role
     local role, source = Role.Get(GRF.char.role, GRF.char.talentRole)
     if source == "talents" then GRF.char.talentRole = role end
-    if source == "manual" then warnPick(role) else GRF.pickTalents = nil end
+    if source == "manual" then warnPick(role, quiet) else GRF.pickTalents = nil end
     GRF.roleSource = source
     if role == previous then return end
     local respec = source == "talents" and (previousSource == "talents" or previousSource == "remembered")
