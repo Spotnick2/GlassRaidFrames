@@ -46,7 +46,6 @@ Ind.MAX_INDICATORS = 10   -- the page lists 10
 Ind.MIN_SIZE, Ind.MAX_SIZE = 6, 32
 Ind.MAX_DEBUFFS = 10
 Ind.PET_DEBUFFS = 2       -- a 64x28 pet tile: two debuffs end left of My heals' second icon
-Ind.PET_HEALS = 2         -- and an icon row's first two spots, which fill the rest of its width
 Ind.OFFSET = 200        -- |x|, |y| bound
 
 -- Call obj:method(...); a missing method or a throw is recorded, never raised.
@@ -119,6 +118,20 @@ local function playerClass()
     return nil
 end
 
+-- The saved setup's version, and what moving up to it changes (once, after
+-- validation). 2 (#104): My heals moved from y = -3 to -7, under the raid
+-- mark, since a priest's third icon (Prayer of Mending) reaches it on an
+-- 80-wide tile. A row still at the old default spot moves with it; one the
+-- player placed stays (Codex on #105).
+Ind.VERSION = 2
+local function upgrade(list)
+    for _, ind in ipairs(list) do
+        if ind.key == "myheals" and ind.anchor == "TOPRIGHT" and ind.x == -3 and ind.y == -3 then
+            ind.y = -7
+        end
+    end
+end
+
 local checked = {}   -- class -> true once validated this session
 local classless      -- the shared defaults, unsaved, while the class is unknown
 
@@ -141,7 +154,7 @@ function Ind.Setup()
     if type(db.indicators) ~= "table" then db.indicators = {} end
     local entry = db.indicators[class]
     if type(entry) ~= "table" or type(entry.list) ~= "table" then
-        entry = { version = 1, list = D.For(class) }
+        entry = { version = Ind.VERSION, list = D.For(class) }
         db.indicators[class] = entry
     end
     if not checked[class] then
@@ -153,7 +166,8 @@ function Ind.Setup()
             end
         end
         if not hasDebuffs then kept[#kept + 1] = D.Debuffs() end   -- the built-in row can't be lost
-        entry.list, checked[class] = kept, true
+        if entry.version ~= Ind.VERSION then upgrade(kept) end
+        entry.list, entry.version, checked[class] = kept, Ind.VERSION, true
     end
     return entry.list
 end
@@ -163,7 +177,7 @@ function Ind.Reset()
     local class = playerClass()
     if not (GRF.db and class) then return false end
     if type(GRF.db.indicators) ~= "table" then GRF.db.indicators = {} end
-    GRF.db.indicators[class] = { version = 1, list = D.For(class) }
+    GRF.db.indicators[class] = { version = Ind.VERSION, list = D.For(class) }
     checked[class] = nil   -- validated like any saved setup (fills the fields defaults leave out)
     Ind.Request()
     return true
@@ -488,14 +502,16 @@ end
 -- What tile b shows of indicator ind, or nil. A pet tile (28 tall in a raid)
 -- has room for one row of icons: it shows what you cast on it (the "only
 -- mine" indicators) and a debuff row of at most Ind.PET_DEBUFFS (#92), and
--- the first Ind.PET_HEALS spots of an icon row (a priest's third, Prayer of
--- Mending, would sit over the debuffs: Codex on #105).
-local function forTile(b, ind)
+-- of an icon row, the spots that fit beside that row (Ind.PetSpots).
+local function forTile(b, ind, list)
     if not (ind.enabled and Ind.Supported(ind)) then return nil end
     if not b.isPet then return ind end
+    local spots
     if ind.kind ~= "debuffs" then
         if not ind.mine then return nil end
-        if ind.kind ~= "icons" or #ind.spells <= Ind.PET_HEALS then return ind end
+        if ind.kind ~= "icons" then return ind end
+        spots = Ind.PetSpots(b, ind, list)
+        if spots >= #ind.spells then return ind end
     elseif ind.max <= Ind.PET_DEBUFFS then
         return ind
     end
@@ -505,18 +521,41 @@ local function forTile(b, ind)
         v.max = Ind.PET_DEBUFFS
     else
         v.spells = {}
-        for i = 1, Ind.PET_HEALS do v.spells[i] = ind.spells[i] end
+        for i = 1, spots do v.spells[i] = ind.spells[i] end
     end
     return v
+end
+
+-- How many of icon row ind's spots fit on pet tile b, at its width, without
+-- reaching its short debuff row: a priest's third heal (Prayer of Mending)
+-- covers the second debuff on a 64-wide raid pet, and clears it by 23 on a
+-- 96-wide party pet (Codex on #105). Only the default arrangement is
+-- measured: the row on the right growing left, the debuffs on the left.
+-- Anything else is the player's own, shown whole.
+function Ind.PetSpots(b, ind, list)
+    local all = #ind.spells
+    local w = b:GetWidth()
+    if type(w) ~= "number" or w <= 0 or not ind.anchor:find("RIGHT") or ind.grow ~= "LEFT" then return all end
+    local deb
+    for _, d in ipairs(list or {}) do
+        if d.kind == "debuffs" and d.enabled then deb = d end
+    end
+    if not (deb and deb.anchor:find("LEFT")) then return all end
+    local n = math.min(deb.max, Ind.PET_DEBUFFS)
+    local rowEnd = deb.x + n * deb.size + (n - 1) * Ind.GAP
+    -- Spot i's left edge, w + x - i * (size + GAP) + GAP, must be right of rowEnd.
+    local fit = math.floor((w + ind.x + Ind.GAP - rowEnd - 1) / (ind.size + Ind.GAP))
+    return math.max(0, math.min(all, fit))
 end
 
 -- Bring tile b in line with the saved setup. Out of combat.
 local function sync(b)
     local st = b.grfInd
     if not st then return end
-    local want = {}
-    for _, ind in ipairs(Ind.Setup() or {}) do
-        want[ind.key] = forTile(b, ind)
+    local want, list = {}, Ind.Setup() or {}
+    if b.isPet then st.width = b:GetWidth() end   -- what Ind.Resized compares
+    for _, ind in ipairs(list) do
+        want[ind.key] = forTile(b, ind, list)
     end
     for key, e in pairs(st.byKey) do
         if not want[key] or want[key].kind ~= e.kind then retire(st, key, e) end
@@ -547,6 +586,17 @@ function Ind.Attach(b)
         for _, e in pairs(self.grfInd.byKey) do bind(e, unit) end
     end
     sync(b)
+end
+
+-- Pet tile b was resized (Frames.Layout): the spots that fit follow its
+-- width (Ind.PetSpots). Only that tile re-syncs: a resize relays out up to
+-- 45 pets at once, and a full Apply each would cost 45 times over.
+function Ind.Resized(b)
+    local st = b.grfInd
+    if not (st and b.isPet) or st.width == b:GetWidth() then return end
+    if InCombatLockdown() then return Ind.Request() end
+    local ok, err = pcall(sync, b)
+    if not ok then API.Fail("indicators", err) end
 end
 
 -- Every tile in line with the saved setup; one failing tile costs no other.

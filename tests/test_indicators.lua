@@ -104,19 +104,35 @@ check(slots(entries(pet).myheals).s1.filter:find("|PLAYER", 1, true), "only mine
 eq(entries(pet).debuffs.c._groups.grf_debuffs.spec.maxFrameCount, GRF.Indicators.PET_DEBUFFS, "a pet's debuff row is capped")
 eq(deb.c._groups.grf_debuffs.spec.maxFrameCount, 3, "a player's row keeps its max")
 check(find("debuffs").max == 3, "the saved setup is untouched")
--- The defaults on a raid pet tile (64x28): the two debuffs end left of the
--- last heal icon a pet shows, so nothing overlaps. A priest's third heal
--- (Prayer of Mending) would reach x 21 over the debuffs: pets show the first
--- Ind.PET_HEALS spots (Codex on #105).
+-- A pet tile shows the heal spots that fit beside its short debuff row, at
+-- its width: a priest's third heal (Prayer of Mending) would reach x 21 over
+-- the debuffs on a 64x28 raid pet, and clears them by 23 on a 96x30 party
+-- pet (Codex on #105). A resize re-syncs the tile through its relayout.
 do
     local Ind = GRF.Indicators
+    local function shown(e)
+        local n = 0
+        for _, s in pairs(slots(e)) do if s.enabled ~= false then n = n + 1 end end
+        return n
+    end
+    local hs, ds = find("myheals").size, find("debuffs").size
+    local rowEnd = find("debuffs").x + Ind.PET_DEBUFFS * ds + (Ind.PET_DEBUFFS - 1) * Ind.GAP
+    local function lastLeft(w, n) return w + find("myheals").x - (n - 1) * (hs + Ind.GAP) - hs end
     eq(#find("myheals").spells, 3, "(a priest's My heals has three spells)")
-    eq(count(slots(entries(pet).myheals)), Ind.PET_HEALS, "a pet tile shows the first " .. Ind.PET_HEALS)
-    eq(count(slots(entries(p1).myheals)), 3, "a player's tile shows all three")
-    local hs, ds, rowEnd = find("myheals").size, find("debuffs").size, nil
-    rowEnd = find("debuffs").x + Ind.PET_DEBUFFS * ds + (Ind.PET_DEBUFFS - 1) * Ind.GAP
-    local lastLeft = 64 + find("myheals").x - (Ind.PET_HEALS - 1) * (hs + Ind.GAP) - hs
-    check(rowEnd < lastLeft, "debuffs end at " .. rowEnd .. ", the last heal icon on a pet starts at " .. lastLeft)
+    eq(shown(entries(p1).myheals), 3, "a player's tile shows all three")
+    pet:SetSize(64, 28); pet.relayout(pet)
+    eq(shown(entries(pet).myheals), 2, "a 64-wide raid pet shows two heal spots")
+    check(rowEnd < lastLeft(64, 2), "debuffs end at " .. rowEnd .. ", the second heal starts at " .. lastLeft(64, 2))
+    check(rowEnd >= lastLeft(64, 3), "(the third would have reached " .. lastLeft(64, 3) .. ")")
+    pet:SetSize(96, 30); pet.relayout(pet)
+    eq(shown(entries(pet).myheals), 3, "a 96-wide party pet keeps all three")
+    check(rowEnd < lastLeft(96, 3), "the third starts at " .. lastLeft(96, 3) .. ", clear of the debuffs")
+    -- A row the player moved elsewhere is theirs: shown whole.
+    GRF.Settings.EditIndicator(find("myheals"), "anchor", "TOPLEFT"); flush()
+    pet:SetSize(64, 28); pet.relayout(pet)
+    eq(shown(entries(pet).myheals), 3, "a row anchored elsewhere isn't cut")
+    GRF.Settings.EditIndicator(find("myheals"), "anchor", "TOPRIGHT"); flush()
+    eq(shown(entries(pet).myheals), 2, "back on the right: two again")
 end
 -- Edits reach pets through the cap: a smaller max as is, a larger one capped.
 GRF.Settings.EditIndicator(find("debuffs"), "max", 1); flush()
@@ -231,6 +247,27 @@ eq(list[1].size, Ind.MAX_SIZE, "size clamped")
 eq(list[1].anchor, "TOPLEFT", "unknown anchor replaced")
 eq(table.concat(list[1].spells, ","), "139", "spells deduplicated, junk dropped")
 eq(list[2].kind, "debuffs", "the built-in row can't be lost")
+
+-- A setup saved before version 2 (#104): My heals at the old default spot,
+-- y = -3, moves under the raid mark, so Prayer of Mending added to it later
+-- clears the mark; a row the player placed stays (Codex on #105).
+local function legacyHeals(x, y)
+    return { key = "myheals", name = "My heals", kind = "icons", aura = "HELPFUL", mine = true,
+             anchor = "TOPRIGHT", x = x, y = y, size = 12, grow = "LEFT", spells = { 139, 17 } }
+end
+GRF.db.indicators.PRIEST = { version = 1, list = { legacyHeals(-3, -3) } }
+Ind._test.checked.PRIEST = nil
+eq(Ind.Setup()[1].y, -7, "an old default My heals moves under the raid mark")
+eq(GRF.db.indicators.PRIEST.version, Ind.VERSION, "the setup is now version " .. Ind.VERSION)
+check(GRF.Settings.AddIndicatorSpell(Ind.Setup()[1], 1240827), "Prayer of Mending added to the saved row")
+eq(table.concat(Ind.Setup()[1].spells, ","), "139,17,401859", "(stored by its first rank)")
+eq(Ind.Setup()[1].y, -7, "and the row stays under the mark")
+GRF.db.indicators.PRIEST = { version = 1, list = { legacyHeals(-3, -5) } }
+Ind._test.checked.PRIEST = nil
+eq(Ind.Setup()[1].y, -5, "a row the player moved stays where they put it")
+GRF.db.indicators.PRIEST.list[1].y = -3
+Ind._test.checked.PRIEST = nil
+eq(Ind.Setup()[1].y, -3, "a version 2 setup is never upgraded again (y = -3 is now the player's choice)")
 
 -- /grf ind lists, toggles, resets.
 newChat()
