@@ -133,6 +133,20 @@ do
     eq(shown(entries(pet).myheals), 3, "a row anchored elsewhere isn't cut")
     GRF.Settings.EditIndicator(find("myheals"), "anchor", "TOPRIGHT"); flush()
     eq(shown(entries(pet).myheals), 2, "back on the right: two again")
+    -- A compact row above the debuffs clears them (Codex on #105): size 10 at
+    -- y = -1 spans 1-11 below the top, the debuffs 12-24 on a 28-tall tile.
+    local heals = find("myheals")
+    heals.size, heals.y = 10, -1
+    GRF.Indicators.Apply()
+    eq(shown(entries(pet).myheals), 3, "a compact row above the debuffs isn't cut")
+    heals.size, heals.y = 12, -7
+    GRF.Indicators.Apply()
+    eq(shown(entries(pet).myheals), 2, "(the default row overlaps them: two)")
+    -- The rows' heights follow the tile's: a height-only resize re-syncs too.
+    pet:SetSize(64, 60); pet.relayout(pet)
+    eq(shown(entries(pet).myheals), 3, "a taller pet's debuffs sit below the heals: all three")
+    pet:SetSize(64, 28); pet.relayout(pet)
+    eq(shown(entries(pet).myheals), 2, "and back")
 end
 -- Edits reach pets through the cap: a smaller max as is, a larger one capped.
 GRF.Settings.EditIndicator(find("debuffs"), "max", 1); flush()

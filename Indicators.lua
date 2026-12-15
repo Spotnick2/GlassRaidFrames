@@ -530,17 +530,29 @@ end
 -- reaching its short debuff row: a priest's third heal (Prayer of Mending)
 -- covers the second debuff on a 64-wide raid pet, and clears it by 23 on a
 -- 96-wide party pet (Codex on #105). Only the default arrangement is
--- measured: the row on the right growing left, the debuffs on the left.
--- Anything else is the player's own, shown whole.
+-- measured: the row on the right growing left, the debuffs on the left, the
+-- two at heights that overlap. Anything else is the player's own, shown
+-- whole (a compact row above the debuffs clears them: Codex on #105).
+-- A row's span below the top edge of a tile h tall, from its anchor and y.
+local function rowSpan(anchor, y, size, h)
+    if anchor:find("TOP") then return -y, -y + size end
+    if anchor:find("BOTTOM") then return h - y - size, h - y end
+    return h / 2 - y - size / 2, h / 2 - y + size / 2
+end
+
 function Ind.PetSpots(b, ind, list)
     local all = #ind.spells
-    local w = b:GetWidth()
-    if type(w) ~= "number" or w <= 0 or not ind.anchor:find("RIGHT") or ind.grow ~= "LEFT" then return all end
+    local w, h = b:GetWidth(), b:GetHeight()
+    if type(w) ~= "number" or w <= 0 or type(h) ~= "number" or h <= 0 then return all end
+    if not ind.anchor:find("RIGHT") or ind.grow ~= "LEFT" then return all end
     local deb
     for _, d in ipairs(list or {}) do
         if d.kind == "debuffs" and d.enabled then deb = d end
     end
     if not (deb and deb.anchor:find("LEFT")) then return all end
+    local top1, bottom1 = rowSpan(ind.anchor, ind.y, ind.size, h)
+    local top2, bottom2 = rowSpan(deb.anchor, deb.y, deb.size, h)
+    if not (top1 < bottom2 and top2 < bottom1) then return all end
     local n = math.min(deb.max, Ind.PET_DEBUFFS)
     local rowEnd = deb.x + n * deb.size + (n - 1) * Ind.GAP
     -- Spot i's left edge, w + x - i * (size + GAP) + GAP, must be right of rowEnd.
@@ -553,7 +565,7 @@ local function sync(b)
     local st = b.grfInd
     if not st then return end
     local want, list = {}, Ind.Setup() or {}
-    if b.isPet then st.width = b:GetWidth() end   -- what Ind.Resized compares
+    if b.isPet then st.w, st.h = b:GetWidth(), b:GetHeight() end   -- what Ind.Resized compares
     for _, ind in ipairs(list) do
         want[ind.key] = forTile(b, ind, list)
     end
@@ -589,11 +601,11 @@ function Ind.Attach(b)
 end
 
 -- Pet tile b was resized (Frames.Layout): the spots that fit follow its
--- width (Ind.PetSpots). Only that tile re-syncs: a resize relays out up to
+-- size (Ind.PetSpots). Only that tile re-syncs: a resize relays out up to
 -- 45 pets at once, and a full Apply each would cost 45 times over.
 function Ind.Resized(b)
     local st = b.grfInd
-    if not (st and b.isPet) or st.width == b:GetWidth() then return end
+    if not (st and b.isPet) or (st.w == b:GetWidth() and st.h == b:GetHeight()) then return end
     if InCombatLockdown() then return Ind.Request() end
     local ok, err = pcall(sync, b)
     if not ok then API.Fail("indicators", err) end
