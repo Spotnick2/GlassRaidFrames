@@ -540,7 +540,7 @@ texture names only grow; instances; upgrade rules).
   path: `MEDIA` is derived from it), and the TOC loads its XML first. `Libs/` is gitignored; a dev
   copy comes from LibGlass at that pin (#101) through its own `Tools\deploy.ps1`, which
   `Tools\deploy.ps1` here calls first. The tests load `$env:LIBGLASS`, else `..\LibGlass`.
-- **The pin:** `.pkgmeta` pins a tag (`tag: r11`), **never `tag: latest`**. Bump it only in a
+- **The pin:** `.pkgmeta` pins a tag (`tag: r12`), **never `tag: latest`**. Bump it only in a
   release made anyway: players get library fixes earlier through whichever glass addon ships the
   newest copy (LibStub runs that one). CI reads the pin from `.pkgmeta`
   (`tests/fetch_libglass.sh`), tests against it, and asserts the zip's `Libs/LibGlass-1.0/` is
@@ -891,8 +891,8 @@ break the behaviour and confirm it goes red.
   - `package-check.yml` is the guide's template (`References\Docs\release\`) around this repo's
     own test and allowlist steps; `check` runs the packager with `-d` only. `test_toc` asserts
     both IDs. The packager derives the `forever` flavor from `## Interface: 16001`.
-  - `README.md` is the GitHub page; `README.curseforge.md` is **untracked**
-    (`.git/info/exclude`, and `.pkgmeta`-ignored), pasted by the owner into CurseForge and
+  - `README.md` is the GitHub page and full guide; `README.curseforge.md` is the presentation
+    page (tracked since v0.1.2, `.pkgmeta`-ignored), pasted by the owner into CurseForge and
     Wago. A release tag updates both in its prep PR (the guide, §3).
 - **Every tag needs a `CHANGELOG.md` entry committed first** (`## vX.Y.Z - <date>`), written for
   players: the tag's section is the GitHub notes and the Wago changelog. The tag name sets the
