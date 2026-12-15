@@ -306,6 +306,8 @@ function Frames.Layout(b)
     end
     local f = Glass.FONTS[Glass.fontKey] or Glass.FONTS.arial
     b.nameText:SetFont(f.file, Frames.NameSize(h) + f.bump, "")
+    -- A pet's heal spots depend on its width (Indicators.PetSpots).
+    if b.isPet and GRF.Indicators then GRF.Indicators.Resized(b) end
 end
 
 --------------------------------------------------------------------------------

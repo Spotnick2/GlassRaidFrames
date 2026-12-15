@@ -25,14 +25,23 @@ D.FAMILIES = {
     [1022]  = { 1022, 5599, 10278 },                                                 -- Blessing of Protection
     [6940]  = { 6940, 20729 },                                                       -- Blessing of Sacrifice
     [29166] = { 29166 },                                                             -- Innervate
+    -- Prayer of Mending: the buff on the target is NOT the spell cast (client
+    -- data, 71427: casts 401859/1240826/1240827 at 40/50/60, each with 5
+    -- charges, apply 401877/1240848/1240849). The cast ranks come first, so a
+    -- spellbook drag finds the family and stores 401859; the buff IDs match.
+    -- Seen in game 2026-12-14: the icon follows each bounce, charges as stacks.
+    [401859] = { 401859, 1240826, 1240827, 401877, 1240848, 1240849 },              -- Prayer of Mending
 }
 
 -- The tracked heals, top-right, only mine (other people's heals never show:
 -- incoming heals already cover them). One fixed spot per spell (owner's
 -- pick: slots cost 1 button, rows 10 per tile; FOREVER-PROBE item 10).
+-- Below the raid mark, which straddles the top edge (6 above, 6 below): at
+-- y = -3 a priest's third icon covered it on an 80-wide tile (Codex on #105).
+-- Received's row, mirrored.
 local function myHeals(spells)
     return { key = "myheals", name = "My heals", kind = "icons", aura = "HELPFUL", mine = true,
-             enabled = true, anchor = "TOPRIGHT", x = -3, y = -3, size = 12, grow = "LEFT",
+             enabled = true, anchor = "TOPRIGHT", x = -3, y = -7, size = 12, grow = "LEFT",
              swipe = true, timer = false, spells = spells }
 end
 
@@ -48,7 +57,7 @@ local DEBUFFS = { key = "debuffs", name = "Debuffs", kind = "debuffs", builtin =
                   filter = "all", anchor = "BOTTOMLEFT", x = 4, y = 4, size = 12, max = 3 }
 
 D.CLASS = {
-    PRIEST = { myHeals({ 139, 17 }) },
+    PRIEST = { myHeals({ 139, 17, 401859 }) },   -- Renew, Shield, Prayer of Mending (its charges as stacks)
     DRUID  = { myHeals({ 774, 8936 }) },
 }
 

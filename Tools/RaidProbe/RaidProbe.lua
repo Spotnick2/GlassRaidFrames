@@ -1512,6 +1512,8 @@ local FAMILIES = {
     { "Blessing of Protection", 1022, 5599, 10278 },
     { "Blessing of Sacrifice", 6940, 20729 },
     { "Innervate", 29166 },
+    -- The 3 cast ranks, then the 3 buffs they leave on the target (client data).
+    { "Prayer of Mending", 401859, 1240826, 1240827, 401877, 1240848, 1240849 },
 }
 local RENEW, SHIELD, WEAKENED = FAMILIES[1], FAMILIES[2], FAMILIES[3]
 
