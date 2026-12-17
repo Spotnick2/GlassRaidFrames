@@ -112,9 +112,11 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
     per header: `_ignore`, the whole set, **every child's anchors cleared**, `_ignore` off, one
     refresh (re-setting `point` to its own value re-lays the header, measured).
   - **`arrange()`** anchors the headers out of combat: the groups in use from the left, the raid
-    pets after the last one, then the empty groups in line right of the pets. So a group that
-    gets its first member in combat covers nobody, and takes its column after combat; one that
-    empties in combat keeps its width.
+    pets after the last one, then the empty groups in line right of the pets, or left of the grid
+    once the right has no room for another column. So a group that gets its first member in
+    combat is on screen and covers nobody, and takes its column after combat. A waiting header is
+    0.1 wide (`minWidth`; the client's default is a whole cell); one in use that empties in combat
+    keeps its width. A saved drag arranges again.
   - **Cells:** the role's saved size (`profiles[role].size`, 96x60 by default), its width
     80/96 from 5 columns (`Layout.CellSize(columns)`; 21 members in full groups). `TileSize` is
     the saved cell.

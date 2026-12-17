@@ -621,6 +621,35 @@ place(at.raid3, 560, 400, 96, 60)
 ok, why = L.groupsCheck({})()
 check(not ok and why:find("overlaps"), "two tiles over each other fail: " .. tostring(why))
 place(at.raid3, 602, 400, 96, 60)
+-- In combat: a group that was empty must have gained someone, on screen and
+-- clear of the raid pets.
+WoW.combat = true
+L.gridEv._scripts.OnEvent(L.gridEv, "PLAYER_REGEN_DISABLED")
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("no group that was empty"), "the roster untouched in combat fails: " .. tostring(why))
+WoW.raid.raid3.subgroup = 1
+at.raid3._shown = false
+cell(1, 3, "raid3", 500, 268)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("no group that was empty"), "a move to a group in use isn't enough: " .. tostring(why))
+at.raid3._shown = false
+WoW.raid.raid3.subgroup = 4
+fake.headers[4] = frame()
+fake.headers[4]._attrs.child1 = frame()
+cell(4, 1, "raid3", 880, 400)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(ok, "someone in a group that was empty: holds: " .. tostring(why))
+place(at.raid3, UIParent:GetWidth() + 10, 400, 96, 60)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("raid3 is off screen"), "a new tile off screen fails: " .. tostring(why))
+place(at.raid3, 880, 400, 96, 60)
+fake.petCells = { frame() }
+fake.petCells[1]._attrs.unit = "raidpet1"
+place(fake.petCells[1], 880, 400, 64, 28)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("raid3 overlaps raidpet1"), "a new tile over a raid pet fails: " .. tostring(why))
+fake.petCells = {}
+WoW.combat = false
 WoW.raid = nil
 ok, why = L.groupsCheck({})()
 check(not ok and why:find("not in a raid"), "it needs a raid: " .. tostring(why))

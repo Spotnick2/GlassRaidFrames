@@ -824,8 +824,10 @@ local function legacyCheck()
 end
 
 -- A column is a raid group (#110): every header shows exactly its group's
--- members, in a column of their own; no two tiles overlap; out of combat the
--- columns are in group order, one step apart. opts.combat as above.
+-- members, in a column of their own; every tile is on screen and over no
+-- other, raid pets included; out of combat the columns are in group order, one
+-- step apart. opts.combat as above; opts.joined: a group that was empty when
+-- combat began has someone now (Codex P3 on #111: the untouched roster passed).
 local function groupsCheck(opts)
     return function()
         local r = shipped()
@@ -838,6 +840,31 @@ local function groupsCheck(opts)
         need(r.set == "columns", "the set is " .. r.set .. " (more than 5 members?)")
         if opts.combat ~= nil then need(r.combat == opts.combat, opts.combat and "not in combat" or "in combat") end
         local by, lastLeft, boxes = raidGroups(), nil, {}
+        local W, H = UIParent:GetWidth(), UIParent:GetHeight()
+        -- A tile against the screen and the tiles before it.
+        local function tile(u, c)
+            local bx = box(c)
+            need(bx ~= nil, u .. " has no readable place")
+            if not bx then return nil end
+            need(bx.l > -0.5 and bx.b > -0.5 and bx.r < W + 0.5 and bx.t < H + 0.5, u .. " is off screen: " .. boxText(bx))
+            for _, o in ipairs(boxes) do
+                need(bx.l > o.r - 0.5 or o.l > bx.r - 0.5 or bx.b > o.t - 0.5 or o.b > bx.t - 0.5,
+                    u .. " overlaps " .. o.unit)
+            end
+            bx.unit = u
+            boxes[#boxes + 1] = bx
+            return bx
+        end
+        for _, c in ipairs(L.petCells) do
+            if c:IsVisible() then tile(tostring(c:GetAttribute("unit")), c) end
+        end
+        if opts.joined then
+            local new = {}
+            for k in pairs(by) do if G.groupsBefore and not G.groupsBefore[k] then new[#new + 1] = k end end
+            need(G.groupsBefore ~= nil, "the groups at the start of combat weren't recorded")
+            need(#new > 0, "no group that was empty when combat began has anyone")
+            say("groups: new since combat began: " .. (#new > 0 and table.concat(new, ",") or "none"))
+        end
         for k, h in ipairs(L.headers) do
             local want, left, names = by[k] or {}, nil, {}
             local missing = {}
@@ -845,19 +872,14 @@ local function groupsCheck(opts)
             for i = 1, 5 do
                 local c = h:GetAttribute("child" .. i)
                 if c and c:IsShown() then
-                    local u, bx = tostring(c:GetAttribute("unit")), box(c)
+                    local u = tostring(c:GetAttribute("unit"))
+                    local bx = tile(u, c)
                     names[#names + 1] = u
                     need(want[u], u .. " is shown in column " .. k .. ", not its group")
                     missing[u] = nil
                     if bx then
                         need(left == nil or near(left, bx.l), "group " .. k .. " isn't one column")
                         left = bx.l
-                        for _, o in ipairs(boxes) do
-                            need(bx.l > o.r - 0.5 or o.l > bx.r - 0.5 or bx.b > o.t - 0.5 or o.b > bx.t - 0.5,
-                                u .. " overlaps " .. o.unit)
-                        end
-                        bx.unit = u
-                        boxes[#boxes + 1] = bx
                     end
                 end
             end
@@ -880,8 +902,8 @@ Probe:Steps("groups", {
       check = groupsCheck({ combat = false }), screenshot = "groups out of combat" },
     { text = "Open the raid panel (O, Raid). Does each column hold exactly one group, in order?", ask = true },
     { text = "Start combat and stay in it.", event = "PLAYER_REGEN_DISABLED" },
-    { text = "In combat: have the leader move someone to another group, best an empty one. Then Next. Can't? Skip.",
-      check = groupsCheck({ combat = true }), screenshot = "groups moved in combat" },
+    { text = "In combat: have the leader move someone to an EMPTY group, best group 8. Then Next. Can't? Skip.",
+      check = groupsCheck({ combat = true, joined = true }), screenshot = "groups moved in combat" },
     { text = "Leave combat and wait.", wait = outOfCombat, timeout = 600,
       check = groupsCheck({ combat = false }), screenshot = "groups after combat" },
     { text = "Type /reload (or press Reload now) so the log reaches the disk.", reload = true },
@@ -939,7 +961,7 @@ end
 local gridEv = CreateFrame("Frame")
 gridEv:SetScript("OnEvent", function(_, event, who, what)
     if event == "PLAYER_REGEN_DISABLED" then
-        G.before, G.atCombat = shipped(), G.announced
+        G.before, G.atCombat, G.groupsBefore = shipped(), G.announced, raidGroups()
     elseif event == "GROUP_ROSTER_UPDATE" then
         -- After the header's own update: what the client re-laid, in combat too.
         if addon() then C_Timer.After(0.3, function() say("grid roster: " .. shippedLine(shipped())) end) end

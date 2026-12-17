@@ -14,7 +14,7 @@
 -- Placed on a baseline: centred above the action bars (the HUD) or at the
 -- side. In combat nothing of ours moves; the client's own reflow does: the
 -- row grows upward, and a group that gets its first member in combat shows
--- right of the pets. Every change waits in the combat queue and is reconciled
+-- beside the grid and its pets. Every change waits in the combat queue and is reconciled
 -- once after combat.
 --
 -- Layout.Install puts these functions over Header's at ADDON_LOADED when the
@@ -297,15 +297,19 @@ end
 -- The headers in their container, and the raid pets on the grid's right edge.
 -- The row: header 1 on the container's bottom, so it stays centred as it
 -- grows in combat, the others stacked above. The columns: the groups in use
--- from the left. The empty groups wait in line right of the pets: one that
--- gets a member in combat covers nobody, and takes its column after it. A
--- group that empties in combat keeps its width, so nothing beside it moves.
-local function arrange()
+-- from the left. The empty groups wait in line right of the pets, or left of
+-- the grid once the screen has no room for another column on the right: one
+-- that gets a member in combat is on screen and covers nobody, and takes its
+-- column after it. A waiting header is 0.1 wide (minWidth; the client's
+-- default is a whole cell), so the next one isn't pushed away. A group in use
+-- that empties in combat keeps its width: nothing beside it moves.
+-- `s` is geometry()'s answer.
+local function arrange(s)
     local headers, g = L.headers, L.grid
     -- All cleared first: an old anchor could close a loop with a new one.
     for _, h in ipairs(headers) do h:ClearAllPoints() end
     if L.pets then L.pets:ClearAllPoints() end
-    local edge, waiting = headers[1], {}
+    local edge, waiting, leftEdge = headers[1], {}, nil
     if L.set == Layout.ROW then
         local p = Layout.ModeOf(GRF.role) == "hud" and "BOTTOM" or "BOTTOMLEFT"
         headers[1]:SetPoint(p, g, p, 0, 0)
@@ -313,9 +317,12 @@ local function arrange()
     else
         local x, any = 0, columnsInUse() > 0
         for k, h in ipairs(headers) do
-            if inUse(h) or (k == 1 and not any) then
+            local used = inUse(h) or (k == 1 and not any)
+            local min = not used and 0.1 or nil
+            if h:GetAttribute("minWidth") ~= min then h:SetAttribute("minWidth", min) end
+            if used then
                 h:SetPoint("TOPLEFT", g, "TOPLEFT", x, 0)
-                x, edge = x + L.cellW + Layout.GAP, h
+                x, edge, leftEdge = x + L.cellW + Layout.GAP, h, leftEdge or h
             else
                 waiting[#waiting + 1] = h
             end
@@ -327,9 +334,17 @@ local function arrange()
         L.pets:SetPoint("TOPLEFT", edge, "TOPRIGHT", Layout.GAP, 0)
         if petsOn() then edge = L.pets end
     end
+    -- Room as if every waiting group filled up in combat.
+    local step = L.cellW + Layout.GAP
+    local left, right = s.l, UIParent:GetWidth() - s.l - s.w
     for _, h in ipairs(waiting) do
-        h:SetPoint("TOPLEFT", edge, "TOPRIGHT", Layout.GAP, 0)
-        edge = h
+        if right >= step or right >= left then
+            h:SetPoint("TOPLEFT", edge, "TOPRIGHT", Layout.GAP, 0)
+            edge, right = h, right - step
+        else
+            h:SetPoint("TOPRIGHT", leftEdge, "TOPLEFT", -Layout.GAP, 0)
+            leftEdge, left = h, left - step
+        end
     end
 end
 
@@ -379,9 +394,11 @@ local function setState(s)
     L.box:SetSize(bw, bh)
 end
 
--- The grid's container on its anchor, at the grid's size.
-local function place()
+-- The grid's container on its anchor, at the grid's size, and the headers in
+-- it: not for each step of a drag, which only moves the container.
+local function place(dragging)
     local s = geometry()
+    if not dragging then arrange(s) end
     local g = L.grid
     g:ClearAllPoints()
     g:SetSize(s.gridW, s.gridH)
@@ -505,7 +522,6 @@ function Layout.Apply()
         if h:GetAttribute("showSolo") ~= showSolo() then h:SetAttribute("showSolo", showSolo()) end
     end
     applyPets()
-    arrange()
     place()
     if from then glideFrom(from) else Layout.Snap() end
     -- Nothing glides until the loading screen has lifted: every placement
@@ -673,7 +689,7 @@ function Layout.SetPosition(x, y, save)
         if save then GRF.WhenOutOfCombat("layout", Layout.Refresh, false) end
         return false
     end
-    place()
+    place(not save)
     if save and GRF.Announce then GRF.Announce() end
     return true
 end

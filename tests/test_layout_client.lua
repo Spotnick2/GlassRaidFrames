@@ -137,6 +137,8 @@ local function agrees(label, wantN)
         local mine = 0
         for i = 1, 5 do if hd:GetAttribute("child" .. i):GetAttribute("unit") then mine = mine + 1 end end
         local w, h = Lay.HeaderSize(L.set, mine, L.cellW, L.cellH)
+        -- An empty group's header waits 0.1 wide.
+        if L.set == Lay.COLUMNS and mine == 0 then w = 0.1 end
         check(math.abs(hd._width - w) < 0.01 and math.abs(hd._height - h) < 0.01,
             string.format("%s: header %d is %sx%s, the model %sx%s", label, k, hd._width, hd._height, w, h))
     end
@@ -225,6 +227,62 @@ for _, pets in ipairs({ false, true }) do
     WoW.units.raidpet1 = nil
 end
 GRF.Settings.SetShowPets(false)
+
+-- A group that gets its first member in combat is on screen, whichever it is
+-- and however narrow the screen, and so are all of them at once (Codex P2 on
+-- #111: group 8 waited behind five empty columns, off a 1280 screen).
+local function offScreen()
+    for _, e in ipairs(tiles()) do
+        if e.l < 0 or e.r > UIParent._width or e.b < 0 or e.t > UIParent._height then
+            return string.format("%s at %.1f..%.1f", e.unit, e.l, e.r)
+        end
+    end
+end
+GRF.Settings.SetShowPets(true)
+for _, case in ipairs({ { 1024, "hud" }, { 1280, "hud" }, { 2133, "hud" }, { 1280, "side" }, { 1280, "side", 900 } }) do
+    UIParent._width = case[1]
+    GRF.Settings.SetLayoutMode(case[2])
+    -- A side grid dragged over to the right: the room is on its left.
+    GRF.Profile().layoutPos = case[3] and { side = { x = case[3], y = 400 } } or nil
+    local label = case[1] .. " " .. case[2] .. (case[3] and " dragged" or "")
+    for g = 3, 9 do   -- 9: all six at once
+        raidOf({ 5, 5 })
+        WoW.SetUnit("raidpet1", { name = "Pet" })
+        roster()
+        eq(offScreen(), nil, label .. ": the grid is on screen")
+        local _, xs = columns()
+        WoW.enterCombat()
+        if g < 9 then WoW.raid.raid10.subgroup = g
+        else for i = 5, 10 do WoW.raid["raid" .. i].subgroup = i - 2 end end
+        roster()
+        local into = g < 9 and "group " .. g or "every group"
+        eq(shown(L.cells), 10, label .. ", into " .. into .. ": everyone shown")
+        eq(offScreen(), nil, label .. ", into " .. into .. ": on screen")
+        eq(overlap(), nil, label .. ", into " .. into .. ": over nobody, pets included")
+        local still = 0
+        for _, x in ipairs(select(2, columns())) do if x == xs[1] or x == xs[2] then still = still + 1 end end
+        eq(still, g < 9 and 2 or 1, label .. ", into " .. into .. ": the columns in use didn't move")
+        eq(#WoW.blocked, 0, label .. ": nothing blocked")
+        WoW.leaveCombat()
+    end
+end
+-- Moving the grid chooses the side again, when the drag is saved.
+raidOf({ 5, 5 })
+roster()
+GRF.Profile().layoutPos = nil
+Lay.Refresh()
+local x0, y0 = GRF.Header.PositionOf()
+GRF.Header.SetPosition(x0 + 870, y0, true)
+WoW.enterCombat()
+WoW.raid.raid10.subgroup = 8
+roster()
+eq(offScreen(), nil, "dragged to the right edge: still on screen")
+WoW.leaveCombat()
+GRF.Profile().layoutPos = nil
+WoW.units.raidpet1 = nil
+UIParent._width = 1920
+GRF.Settings.SetShowPets(false)
+GRF.Settings.SetLayoutMode("hud")
 
 -- The row grows in combat about its centre in the HUD, rightward at the side.
 for _, mode in ipairs({ "hud", "side" }) do

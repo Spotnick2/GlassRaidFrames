@@ -694,8 +694,8 @@ raid of 6 or more: `/fp steps raid groups`. Then `/fp steps raid grid` again (re
 for the party and raid switches, since the row is now eight headers too.
 
 - [ ] Out of combat, each column holds one raid group, in order, a short one included.
-- [ ] Someone moved to an empty group **in combat** shows at once, right of the pets and over
-      nobody, and their group takes its column when combat ends. Nothing is blocked.
+- [ ] Someone moved to an empty group **in combat** shows at once, on screen, beside the
+      grid and its pets and over nobody, and their group takes its column when combat ends. Nothing is blocked.
 - [ ] A party converted to a raid in combat, and a raid that falls back to a party, still list
       everyone.
 - [ ] The raid pets sit right of the last column, and follow the row as it grows in combat.
