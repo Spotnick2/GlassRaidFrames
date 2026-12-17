@@ -54,8 +54,9 @@ local function anchorsOk()
     return true
 end
 
--- Where a frame's first anchor puts it, from UIParent's bottom-left: left,
--- bottom, right, top.
+-- Where a frame's anchors put it, from UIParent's bottom-left: left, bottom,
+-- right, top. With several columns child 1 has two (TOP, then LEFT): an edge
+-- wins over a middle, as on the old grid of several columns in game.
 local FX = { TOPLEFT = 0, LEFT = 0, BOTTOMLEFT = 0, TOP = 0.5, CENTER = 0.5, BOTTOM = 0.5, TOPRIGHT = 1, RIGHT = 1,
     BOTTOMRIGHT = 1 }
 local FY = { BOTTOMLEFT = 0, BOTTOM = 0, BOTTOMRIGHT = 0, LEFT = 0.5, CENTER = 0.5, RIGHT = 0.5, TOPLEFT = 1, TOP = 1,
@@ -63,11 +64,18 @@ local FY = { BOTTOMLEFT = 0, BOTTOM = 0, BOTTOMRIGHT = 0, LEFT = 0.5, CENTER = 0
 local function screen(f, depth)
     if f == UIParent then return 0, 0, f._width, f._height end
     assert((depth or 0) < 60, "an anchor loop")
-    local p, rel, rp, x, y = f:GetPoint(1)
-    local l, b, r, t = screen(rel, (depth or 0) + 1)
-    l = l + (r - l) * FX[rp] + (x or 0) - f._width * FX[p]
-    b = b + (t - b) * FY[rp] + (y or 0) - f._height * FY[p]
-    return l, b, l + f._width, b + f._height
+    local left, bottom, edgeX, edgeY
+    for i = 1, f:GetNumPoints() do
+        local p, rel, rp, x, y = f:GetPoint(i)
+        local l, b, r, t = screen(rel, (depth or 0) + 1)
+        if not left or (FX[p] ~= 0.5 and not edgeX) then
+            left, edgeX = l + (r - l) * FX[rp] + (x or 0) - f._width * FX[p], FX[p] ~= 0.5
+        end
+        if not bottom or (FY[p] ~= 0.5 and not edgeY) then
+            bottom, edgeY = b + (t - b) * FY[rp] + (y or 0) - f._height * FY[p], FY[p] ~= 0.5
+        end
+    end
+    return left, bottom, left + f._width, bottom + f._height
 end
 
 -- The shown cells' bounds, by group headers; no two shown tiles overlap.
@@ -266,19 +274,63 @@ for _, case in ipairs({ { 1024, "hud" }, { 1280, "hud" }, { 2133, "hud" }, { 128
         WoW.leaveCombat()
     end
 end
--- Moving the grid chooses the side again, when the drag is saved.
+-- The pets gain a column in combat while a waiting group is shown (Codex P2
+-- on #111: the 11th pet pushed group 4 to x=996-1092 of 1024). Wherever the
+-- side grid is, as long as it fits with its pets.
+UIParent._width = 1024
+GRF.Settings.SetLayoutMode("side")
+local function petsTo(n)
+    for i = 1, 40 do WoW.units["raidpet" .. i] = nil end
+    for i = 1, n do WoW.SetUnit("raidpet" .. i, { name = "Pet " .. i }) end
+end
+for x = 0, 654, 109 do
+    for _, at in ipairs(x == 545 and { 545, 550 } or { x }) do
+        GRF.Profile().layoutPos = { side = { x = at, y = 400 } }
+        raidOf({ 5, 5, 5 })
+        petsTo(10)
+        roster()
+        eq(offScreen(), nil, "grid at " .. at .. ", 10 pets: on screen")
+        WoW.enterCombat()
+        WoW.raid.raid15.subgroup = 4
+        roster()
+        eq(offScreen(), nil, "grid at " .. at .. ", group 4 joined: on screen")
+        petsTo(11)
+        WoW.layoutHeaders()
+        WoW.fire("UNIT_PET", "raid11")
+        eq(shown(L.petCells), 11, "the 11th pet is shown in combat")
+        local e
+        for _, t in ipairs(tiles()) do if t.unit == "raid15" then e = t end end
+        check(e and e.l >= 0 and e.r <= 1024, string.format("grid at %d, the 11th pet: group 4 stays on screen (%s..%s)", at,
+            tostring(e and e.l), tostring(e and e.r)))
+        eq(overlap(), nil, "grid at " .. at .. ", the 11th pet: over nobody")
+        eq(#WoW.blocked, 0, "nothing blocked")
+        WoW.leaveCombat()
+    end
+end
+petsTo(1)
+UIParent._width = 1280
+GRF.Settings.SetLayoutMode("side")
+
+-- Moving the grid chooses the side again: when the drag is saved, and when
+-- combat starts in the middle of one.
 raidOf({ 5, 5 })
 roster()
 GRF.Profile().layoutPos = nil
 Lay.Refresh()
 local x0, y0 = GRF.Header.PositionOf()
-GRF.Header.SetPosition(x0 + 870, y0, true)
-WoW.enterCombat()
-WoW.raid.raid10.subgroup = 8
-roster()
-eq(offScreen(), nil, "dragged to the right edge: still on screen")
-WoW.leaveCombat()
-GRF.Profile().layoutPos = nil
+for _, save in ipairs({ true, false }) do
+    GRF.Header.SetPosition(x0 + 870, y0, save)
+    WoW.enterCombat()
+    if not save then GRF.Header.SetPosition(x0 + 870, y0, true) end   -- the mover's save as combat starts
+    WoW.raid.raid10.subgroup = 8
+    roster()
+    eq(offScreen(), nil, "dragged to the right edge, " .. (save and "saved" or "interrupted by combat") .. ": on screen")
+    eq(#WoW.blocked, 0, "nothing blocked")
+    WoW.leaveCombat()
+    WoW.raid.raid10.subgroup = 2
+    GRF.Profile().layoutPos = nil
+    roster()
+end
 WoW.units.raidpet1 = nil
 UIParent._width = 1920
 GRF.Settings.SetShowPets(false)

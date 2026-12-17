@@ -251,7 +251,7 @@ local function geometry(mock)
     -- The party's pet row under the cells.
     if pets and set == Layout.ROW and not raid and n > 0 then b = gy - Layout.GAP - Layout.PARTY_PET_H end
     local s = { mode = mode, ax = ax, ay = ay, gridL = gl, gridB = gy, gridW = gw, gridH = gh,
-        l = gl, b = b, w = gw + block, h = top - b, top = top, base = ay }
+        l = gl, b = b, w = gw + block, h = top - b, top = top, base = ay, petCols = petCols }
     if n == 0 then s.w, s.h = 0, 0 end   -- nothing shown: other addons keep their own places
     return s
 end
@@ -334,11 +334,15 @@ local function arrange(s)
         L.pets:SetPoint("TOPLEFT", edge, "TOPRIGHT", Layout.GAP, 0)
         if petsOn() then edge = L.pets end
     end
-    -- Room as if every waiting group filled up in combat.
+    -- Room as if every waiting group filled up in combat. The pets can gain
+    -- columns in combat too, and push the line on their right along: a group
+    -- goes there only with room for all of them, else left of the grid, and
+    -- only then right as the pets are now.
     local step = L.cellW + Layout.GAP
     local left, right = s.l, UIParent:GetWidth() - s.l - s.w
+    local growth = petsOn() and (Layout.PET_COLUMNS - s.petCols) * (Layout.PET_W + Layout.GAP) or 0
     for _, h in ipairs(waiting) do
-        if right >= step or right >= left then
+        if right - growth >= step or (left < step and right >= math.min(step, left)) then
             h:SetPoint("TOPLEFT", edge, "TOPRIGHT", Layout.GAP, 0)
             edge, right = h, right - step
         else
@@ -395,10 +399,11 @@ local function setState(s)
 end
 
 -- The grid's container on its anchor, at the grid's size, and the headers in
--- it: not for each step of a drag, which only moves the container.
-local function place(dragging)
+-- it. At each step of a drag too: combat can start in the middle of one, and
+-- the waiting groups' side depends on where the grid is.
+local function place()
     local s = geometry()
-    if not dragging then arrange(s) end
+    arrange(s)
     local g = L.grid
     g:ClearAllPoints()
     g:SetSize(s.gridW, s.gridH)
@@ -689,7 +694,7 @@ function Layout.SetPosition(x, y, save)
         if save then GRF.WhenOutOfCombat("layout", Layout.Refresh, false) end
         return false
     end
-    place(not save)
+    place()
     if save and GRF.Announce then GRF.Announce() end
     return true
 end
