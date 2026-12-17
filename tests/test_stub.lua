@@ -165,6 +165,37 @@ eq(hid, 1, "a child hidden by the header fires OnHide")
 eq(hidSecure, false, "with the hook running insecurely")
 WoW.leaveCombat()
 
+-- The header model's filters (#110), as SecureGroupHeaders.lua applies them:
+-- startingIndex skips the units before it, a party counts as group 1, and an
+-- attribute change lists the units again, unless _ignore is set.
+WoW.reset()
+raid(7)
+local hd = CreateFrame("Frame", nil, UIParent, "SecureGroupHeaderTemplate")
+for k, v in pairs({ template = "SecureUnitButtonTemplate", showRaid = true, showParty = true, showPlayer = true,
+    startingIndex = -4 }) do hd:SetAttribute(k, v) end
+hd:Show()
+local function listed()
+    local out = {}
+    for i = 1, 5 do out[i] = hd:GetAttribute("child" .. i):GetAttribute("unit") end
+    return table.concat(out, ",")
+end
+eq(listed(), "raid1,raid2,raid3,raid4,raid5", "precreated: the first five")
+hd:SetAttribute("startingIndex", 6)
+eq(listed(), "raid6,raid7", "startingIndex 6: from the sixth on, at once")
+hd:SetAttribute("_ignore", "attributeChanges")
+hd:SetAttribute("startingIndex", 1)
+hd:SetAttribute("groupFilter", "2")
+eq(listed(), "raid6,raid7", "_ignore: nothing is listed again")
+hd:SetAttribute("_ignore", nil)
+hd:SetAttribute("point", "TOP")
+eq(listed(), "raid6,raid7", "group 2's members")
+WoW.raid = nil
+party(1)
+WoW.layoutHeaders()
+eq(listed(), "", "a party counts as group 1: none of it in group 2's header")
+hd:SetAttribute("groupFilter", "1")
+eq(listed(), "player,party1", "and all of it in group 1's")
+
 -- Anchors and drags, as the client keeps them: one "ALL" anchor however often
 -- it's set, and a resize ends without moving the frame.
 local box = CreateFrame("Frame", nil, UIParent)

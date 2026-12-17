@@ -407,6 +407,8 @@ WoW.units.pet = nil
 
 -- Two rows back to one without the clear (a raid of 6 falling to 5 in combat):
 -- passes while the first cell keeps its size, and leaves the set applied.
+WoW.SetUnit("party1", { name = "Other", class = "PALADIN", player = true })   -- the header lists two
+WoW.layoutHeaders()
 for i, c in ipairs(LP.cells) do c._points = i <= 2 and { { "LEFT" } } or {} end
 ok, why = L.collapse()
 check(ok, "collapse: a first cell that keeps its size holds: " .. tostring(why))
@@ -420,6 +422,7 @@ LP.cells[2]._shown = false
 ok, why = L.collapse()
 check(not ok and why:find("needs two cells"), "collapse needs a party of 2: " .. tostring(why))
 LP.cells[2]._shown = true
+WoW.units.party1 = nil
 
 -- Out of combat, the set follows the member count; in combat it waits.
 -- A raid of 5 or fewer keeps the row (GlassUI#30); 6 get the columns.
@@ -485,12 +488,13 @@ local fake = { cells = {}, petCells = {}, partyPets = { frame() } }
 for i = 1, 3 do fake.cells[i] = frame() end
 fake.grid, fake.pets, fake.holder = frame(), frame(), frame()
 fake.set = { name = "row" }
+fake.headers = { fake.grid }
 fake.cellW, fake.cellH = 96, 60
 local prof = { showPets = false }
 local state = { mode = "hud", l = 960 - 99, b = 220, w = 198, h = 60, top = 280, base = 152 }
 local grf = { layoutOn = true, role = "HEALER", Profile = function() return prof end,
     LayoutState = function() return state end,
-    Layout = { _test = { L = fake }, HeaderSize = function(_, n) return n * 96 + (n - 1) * 6, 60 end } }
+    Layout = { _test = { L = fake }, GridSize = function(_, n) return n * 96 + (n - 1) * 6, 60 end } }
 rawset(_G, "GlassRaidFrames", grf)
 place(fake.grid, 960, 250, 198, 60)
 fake.cells[1]._attrs.unit, fake.cells[2]._attrs.unit = "player", "party1"
@@ -576,6 +580,79 @@ ok, why = L.gridCheck({})()
 check(not ok and why:find("blocked: ADDON_ACTION_BLOCKED Frame:Show") and not why:find("Other"),
     "an action blocked on Glass Raid Frames fails (others' don't count): " .. tostring(why))
 GC.blocked = {}
+-- A column is a raid group (#110): what each header shows, against the raid
+-- API, and where.
+fake.headers, fake.set, fake.cells = {}, { name = "columns" }, {}
+grf.Layout.GAP = 6
+WoW.raid = {}
+local at = {}
+for i, sub in ipairs({ 1, 1, 2, 3, 3, 3 }) do WoW.raid["raid" .. i] = { index = i, subgroup = sub } end
+for k = 1, 3 do
+    local h = frame()
+    for i = 1, 5 do
+        local c = frame()
+        c._shown = false
+        h._attrs["child" .. i] = c
+        fake.cells[#fake.cells + 1] = c
+    end
+    fake.headers[k] = h
+end
+local function cell(k, i, unit, x, y)
+    local c = fake.headers[k]._attrs["child" .. i]
+    c._shown, c._attrs.unit = true, unit
+    place(c, x, y, 96, 60)
+    at[unit] = c
+end
+cell(1, 1, "raid1", 500, 400); cell(1, 2, "raid2", 500, 334)
+cell(2, 1, "raid3", 602, 400)
+cell(3, 1, "raid4", 704, 400); cell(3, 2, "raid5", 704, 334); cell(3, 3, "raid6", 704, 268)
+group.inGroup, group.members = true, 6
+ok, why = L.groupsCheck({ combat = false })()
+check(ok, "each group in its own column: holds: " .. tostring(why))
+at.raid3._attrs.unit, at.raid4._attrs.unit = "raid4", "raid3"
+ok, why = L.groupsCheck({ combat = false })()
+check(not ok and why:find("raid4 is shown in column 2, not its group"), "a member in another group's column fails: " .. tostring(why))
+at.raid3._attrs.unit, at.raid4._attrs.unit = "raid3", "raid4"
+at.raid6._shown = false
+ok, why = L.groupsCheck({ combat = false })()
+check(not ok and why:find("raid6 of group 3 isn't shown"), "a member missing fails: " .. tostring(why))
+at.raid6._shown = true
+place(at.raid3, 560, 400, 96, 60)
+ok, why = L.groupsCheck({})()
+check(not ok and why:find("overlaps"), "two tiles over each other fail: " .. tostring(why))
+place(at.raid3, 602, 400, 96, 60)
+-- In combat: a group that was empty must have gained someone, on screen and
+-- clear of the raid pets.
+WoW.combat = true
+L.gridEv._scripts.OnEvent(L.gridEv, "PLAYER_REGEN_DISABLED")
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("no group that was empty"), "the roster untouched in combat fails: " .. tostring(why))
+WoW.raid.raid3.subgroup = 1
+at.raid3._shown = false
+cell(1, 3, "raid3", 500, 268)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("no group that was empty"), "a move to a group in use isn't enough: " .. tostring(why))
+at.raid3._shown = false
+WoW.raid.raid3.subgroup = 4
+fake.headers[4] = frame()
+fake.headers[4]._attrs.child1 = frame()
+cell(4, 1, "raid3", 880, 400)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(ok, "someone in a group that was empty: holds: " .. tostring(why))
+place(at.raid3, UIParent:GetWidth() + 10, 400, 96, 60)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("raid3 is off screen"), "a new tile off screen fails: " .. tostring(why))
+place(at.raid3, 880, 400, 96, 60)
+fake.petCells = { frame() }
+fake.petCells[1]._attrs.unit = "raidpet1"
+place(fake.petCells[1], 880, 400, 64, 28)
+ok, why = L.groupsCheck({ combat = true, joined = true })()
+check(not ok and why:find("raid3 overlaps raidpet1"), "a new tile over a raid pet fails: " .. tostring(why))
+fake.petCells = {}
+WoW.combat = false
+WoW.raid = nil
+ok, why = L.groupsCheck({})()
+check(not ok and why:find("not in a raid"), "it needs a raid: " .. tostring(why))
 -- The legacy grid after /grf layout off.
 grf.layoutOn = false
 state.mode = "legacy"

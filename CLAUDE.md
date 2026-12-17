@@ -97,18 +97,32 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
       LibGlass is modelled by lowering the MINOR, and a failed build by a throwing `New`.
 - **`Layout.lua`** (#69): **the group layout, on by default.** The plan is Glass UI's
   `docs/GROUP-LAYOUT.md`, measured on 70450 (`docs/FOREVER-PROBE.md` item 14).
-  - **One `SecureGroupHeaderTemplate`** (`GlassRaidFramesGrid`), 40 children precreated. Two
-    complete attribute sets, chosen by **member count** out of combat: the row (5 or fewer,
-    party or raid; no `groupBy`, so a party is player, party1..4) and the columns of 5 (more
-    than 5; `groupBy GROUP`). Both keep `showRaid`, `showParty` and `showPlayer` on, so the
-    client keeps everyone listed when the group changes kind in combat. A set change is one
-    batch: `_ignore`, the whole set, **every child's anchors cleared**, `_ignore` off, one
+  - **Eight `SecureGroupHeaderTemplate`s of 5 children** (`GlassRaidFramesGridGroup1..8`,
+    `L.headers`) in one container (`GlassRaidFramesGrid`, `L.grid`), precreated. Two complete
+    attribute sets, chosen by **member count** out of combat:
+    - the row (5 or fewer, party or raid): every header lists everyone in INDEX order (a party
+      is player, party1..4), header k from `startingIndex = 5k-4`, so a group that outgrows the
+      row in combat goes on in rows above;
+    - the columns (more than 5): header k lists raid group k (`groupFilter`), so **a column is
+      a raid group** (#110: one header with `groupBy GROUP` closed a short group's column with
+      the next group's members). A short group keeps its empty spots, and an empty one takes no
+      column. The grid is always 5 cells high.
+    Both keep `showRaid`, `showParty` and `showPlayer` on, so the client keeps everyone listed
+    when the group changes kind in combat (a party counts as group 1). A set change is one batch
+    per header: `_ignore`, the whole set, **every child's anchors cleared**, `_ignore` off, one
     refresh (re-setting `point` to its own value re-lays the header, measured).
+  - **`arrange()`** anchors the headers out of combat: the groups in use from the left, the raid
+    pets after the last one, then the empty groups in line right of the pets, or left of the grid
+    when the right has no room for another column with every pet column that could still appear. So a group that gets its first member in
+    combat is on screen and covers nobody, and takes its column after combat. A waiting header is
+    0.1 wide (`minWidth`; the client's default is a whole cell); one in use that empties in combat
+    keeps its width. Every step of a drag arranges again: combat can interrupt one.
   - **Cells:** the role's saved size (`profiles[role].size`, 96x60 by default), its width
-    80/96 from 21 members (`Layout.CellSize`). `TileSize` is the saved cell.
+    80/96 from 5 columns (`Layout.CellSize(columns)`; 21 members in full groups). `TileSize` is
+    the saved cell.
   - **Pets** (`profiles[role].showPets`): in a raid, a raid-only `SecureGroupPetHeaderTemplate`
-    (64x28, columns of 10, 40 precreated) anchored to the grid's right edge, so it follows the
-    grid's own resize in combat. **One pet column is always reserved** in a raid. In a party,
+    (64x28, columns of 10, 40 precreated) anchored to the last header in use, so it follows the
+    row's own resize in combat. **One pet column is always reserved** in a raid. In a party,
     five fixed buttons (`pet`, `partypet1..4`) under their owners' cells, `RegisterUnitWatch`ed,
     in a holder whose **state driver is its only owner**: `"[@raid1,exists] hide; show"` under
     the row (`[group:raid]` reads false in combat, run #238; the unit test holds, run #240),
@@ -144,8 +158,9 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
     from `db.groupLayout ~= false`), so every caller keeps calling `Header`. Switching takes
     `/reload` (`GRF.Settings.SetGroupLayout`, `/grf layout on|off`, the Layout section);
     `SetLayoutMode`, `/grf layout hud|side` apply at once.
-  - `Layout.HeaderSize` is `configureChildren`'s size formula: the announced union is computed
-    from it and from the units the headers list. `test_layout_client.lua` checks it against
+  - `Layout.HeaderSize` is `configureChildren`'s size formula, for one header;
+    `Layout.GridSize` is the whole grid. The announced union is computed from them and from the
+    units the headers list. `test_layout_client.lua` checks it against
     Forever's own header code.
 - **`Header.lua`**: the **legacy** layout (`db.groupLayout = false`). **Eight `SecureGroupHeaderTemplate` headers**, one per raid
   group (`groupFilter` 1..8), side by side in one protected container, as in EllesmereUI's
@@ -513,6 +528,7 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
   - `Layout.lua` (#69) is the same module in a second file: the group layout's M1-M4
     (`/fp steps raid layout`, `/fp raid layout [bars|swap|collapse|candidate]`),
     and `/fp steps raid raidunit`, the party pets' driver on a unit test (`[group:raid]` reads false in combat);
+    `/fp steps raid groups` checks in a raid of 6+ that each column is a raid group (#110);
     `/fp steps raid grid` checks the shipped layout in game: party, small raid, a roster change in
     combat, and `/grf layout off` and back; `/fp steps raid glide` the preview with GUF
     following, the glide and names at 80; `/fp steps raid login` logs UIParent's size through a

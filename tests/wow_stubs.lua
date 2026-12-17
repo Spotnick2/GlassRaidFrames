@@ -244,10 +244,16 @@ end
 
 -- Secure attributes: the dispatch refuses an insecure call on a protected
 -- frame in combat. With the client's header code, every attribute change is
--- heard, as in the client (the model below calls the unit hooks itself).
+-- heard, as in the client (the model below calls the unit hooks itself). The
+-- model's header lists its units again on a change, unless _ignore is set
+-- (SecureGroupHeader_OnAttributeChanged).
 function Methods.SetAttribute(w, k, v)
     w._attrs[k] = v
-    if WoW.clientHeaders and w._scripts.OnAttributeChanged then w._scripts.OnAttributeChanged(w, k, v) end
+    if WoW.clientHeaders then
+        if w._scripts.OnAttributeChanged then w._scripts.OnAttributeChanged(w, k, v) end
+    elseif w._isHeader and k ~= "_ignore" and not w._attrs._ignore and w:IsVisible() then
+        WoW.layoutHeader(w)
+    end
 end
 
 -- A rough wrap: about 7 units a character, 14 a line, at the string's width.
@@ -673,7 +679,9 @@ end
 -- attribute while the header is shown with startingIndex <= 0 (1 - startingIndex
 -- of them), exposed as "child<n>" attributes; WoW.layoutHeaders() assigns units
 -- (the client does it on roster changes, in combat too) and fires each child's
--- OnAttributeChanged("unit", ...) when its unit changes.
+-- OnAttributeChanged("unit", ...) when its unit changes. groupFilter picks the
+-- raid groups (a party counts as group 1), and startingIndex the first unit of
+-- the list to show.
 -- The child template's size is its XML <Size> (harness.lua's xmlTemplates).
 --------------------------------------------------------------------------------
 
@@ -711,16 +719,16 @@ local function headerUnits(h)
     if h._isPetHeader then return petUnits(h) end
     local a = h._attrs
     local list = {}
+    local want = {}
+    for g in tostring(a.groupFilter or "1,2,3,4,5,6,7,8"):gmatch("%d+") do want[tonumber(g)] = true end
     if WoW.raid and a.showRaid then
-        local want = {}
-        for g in tostring(a.groupFilter or "1,2,3,4,5,6,7,8"):gmatch("%d+") do want[tonumber(g)] = true end
         local byIndex = {}
         for u, r in pairs(WoW.raid) do
             if want[r.subgroup] and WoW.units[u] then byIndex[#byIndex + 1] = { r.index, u } end
         end
         table.sort(byIndex, function(x, y) return x[1] < y[1] end)
         for _, e in ipairs(byIndex) do list[#list + 1] = e[2] end
-    elseif not WoW.raid then
+    elseif not WoW.raid and want[1] then
         local party = {}
         for i = 1, 4 do if WoW.units["party" .. i] then party[#party + 1] = "party" .. i end end
         if (#party > 0 and a.showParty) or a.showSolo then
@@ -738,10 +746,11 @@ local function secureShown(w, shown) WoW.setShown(w, shown) end
 function WoW.layoutHeader(h)
     if WoW.clientHeaders then return WoW.clientHeaders.update(h) end
     local list = headerUnits(h)
+    local skip = math.max((h._attrs.startingIndex or 1) - 1, 0)
     local i = 1
     while h._attrs["child" .. i] do
         local child = h._attrs["child" .. i]
-        local unit = list[i]
+        local unit = list[i + skip]
         local old = child._attrs.unit
         -- As configureChildren does (SecureGroupHeaders.lua:213-237): a shown
         -- child gets its unit, then Show; a spare is hidden, then its unit cleared.
