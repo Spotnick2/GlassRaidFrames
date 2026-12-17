@@ -43,12 +43,14 @@ eq(GRF.Frames.NameSize(60), 15, "names are 15 at the layout's 60")
 eq(L.cells[1].nameText._font and L.cells[1].nameText._font[2] - GRF.Frames.NameSize(60), L.petCells[1].nameText._font[2]
     - GRF.Frames.NameSize(28), "set on the tiles at their size")
 eq(L.cells[1].nameText._wordWrap, false, "one line (LibGlass's Font): the client shortens a long name")
-eq(L.grid:GetAttribute("startingIndex"), 1, "startingIndex restored")
+eq(#L.headers, 8, "a header per raid group")
+eq(L.headers[1]:GetAttribute("startingIndex") .. " " .. L.headers[8]:GetAttribute("startingIndex"), "1 36",
+    "startingIndex restored: the row's")
 for _, c in ipairs(L.cells) do
     if c:GetNumPoints() > 0 and not c._shown then check(false, "a hidden cell kept an anchor") break end
 end
 local pp = { L.pets:GetPoint(1) }
-check(pp[1] == "TOPLEFT" and pp[2] == L.grid and pp[3] == "TOPRIGHT" and pp[4] == 6, "raid pets on the grid's right edge")
+check(pp[1] == "TOPLEFT" and pp[2] == L.headers[1] and pp[3] == "TOPRIGHT" and pp[4] == 6, "raid pets on the grid's right edge")
 eq(L.pets:GetAttribute("showParty"), nil, "the raid-pet header is raid-only")
 local b3 = { L.partyPets[3]:GetPoint(1) }
 check(b3[1] == "TOP" and b3[2] == L.cells[3] and b3[3] == "BOTTOM" and b3[5] == -6, "partypet2 under the third cell")
@@ -68,8 +70,8 @@ eq(s.w, 0, "nothing shown: width 0 (other addons keep their own places)")
 party(1)
 announced = {}
 roster()
-eq(L.grid:GetAttribute("point"), "LEFT", "the row: point LEFT")
-eq(L.grid:GetAttribute("groupBy"), nil, "no groupBy (INDEX order: party pets under owners)")
+eq(L.headers[1]:GetAttribute("point"), "LEFT", "the row: point LEFT")
+eq(L.headers[1]:GetAttribute("groupFilter"), nil, "no filter (INDEX order: party pets under owners)")
 s = GRF.LayoutState()
 check(near(s.base, 152) and near(s.top, 152 + 68 + 60), "bottom at baseline + 68, top 60 above: " .. s.base .. " " .. s.top)
 check(near(s.w, 198) and near(s.l, 960 - 99), "198 wide, centred: " .. s.l .. " " .. s.w)
@@ -91,7 +93,7 @@ s = GRF.LayoutState()
 check(near(s.b, 152 + 68 - 36) and near(s.h, 36 + 60), "the union covers the pet row: " .. s.b .. " " .. s.h)
 GRF.Settings.SetShowSolo(true)
 eq(WoW.stateDrivers[L.holder][2], "[@raid1,exists] hide; show", "show-solo on: the measured driver")
-eq(L.grid:GetAttribute("showSolo"), true, "and the header shows you solo")
+eq(L.headers[1]:GetAttribute("showSolo"), true, "and the header shows you solo")
 check(L.pets._shown, "the raid-pet header is shown")
 
 -- A raid of 6: the columns, on the baseline, the holder hidden, one pet
@@ -100,9 +102,13 @@ raid(6)
 announced = {}
 roster()
 eq(L.set, Lay.COLUMNS, "6 members: the columns")
-eq(L.grid:GetAttribute("groupBy"), "GROUP", "grouped by subgroup")
-eq(L.grid:GetAttribute("point"), "TOP", "point TOP")
-eq(L.grid:GetAttribute("_ignore"), nil, "_ignore is off after the batch")
+for k, h in ipairs(L.headers) do
+    eq(h:GetAttribute("groupFilter") .. " " .. h:GetAttribute("startingIndex"), k .. " 1", "header " .. k .. " lists its group")
+    eq(h:GetAttribute("_ignore"), nil, "_ignore is off after the batch")
+end
+eq(L.headers[1]:GetAttribute("point"), "TOP", "point TOP")
+pp = { L.pets:GetPoint(1) }
+check(pp[2] == L.headers[2] and pp[3] == "TOPRIGHT", "raid pets right of the last group in use")
 eq(WoW.stateDrivers[L.holder][2], "hide", "the columns: the party pets' driver says hide")
 s = GRF.LayoutState()
 check(near(s.base, 152) and near(s.top, 152 + 324), "on the baseline, 5 rows: " .. s.top)
@@ -113,7 +119,7 @@ eq(#announced, 1, "announced once")
 
 -- Eleven pets: two pet columns.
 for i = 1, 6 do WoW.SetUnit("raidpet" .. i, { name = "Pet " .. i }) end
-for i = 7, 11 do WoW.raid["raid" .. i] = { index = i, subgroup = 2 }; WoW.SetUnit("raid" .. i, { name = "R" .. i }) end
+for i = 7, 11 do WoW.raid["raid" .. i] = { index = i, subgroup = i <= 10 and 2 or 3 }; WoW.SetUnit("raid" .. i, { name = "R" .. i }) end
 for i = 7, 11 do WoW.SetUnit("raidpet" .. i, { name = "Pet " .. i }) end
 roster()
 s = GRF.LayoutState()

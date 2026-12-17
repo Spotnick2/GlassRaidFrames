@@ -686,3 +686,16 @@ for 18.4. Each names the fix it decides.
       combat (not flagged protected in the 70532 docs), and an insecure `SetOverrideBindingClick`
       / `ClearOverrideBindings` in combat on a protected and on a plain owner: the effect and
       the blocked-action event, since the client can refuse silently.
+
+### 19. A column per raid group (#110): to measure
+
+Built on Forever's own header code (`tests/test_layout_client.lua`), not yet seen in game. Needs a
+raid of 6 or more: `/fp steps raid groups`. Then `/fp steps raid grid` again (rev 2, two players)
+for the party and raid switches, since the row is now eight headers too.
+
+- [ ] Out of combat, each column holds one raid group, in order, a short one included.
+- [ ] Someone moved to an empty group **in combat** shows at once, right of the pets and over
+      nobody, and their group takes its column when combat ends. Nothing is blocked.
+- [ ] A party converted to a raid in combat, and a raid that falls back to a party, still list
+      everyone.
+- [ ] The raid pets sit right of the last column, and follow the row as it grows in combat.

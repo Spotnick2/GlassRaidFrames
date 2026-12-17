@@ -54,20 +54,107 @@ local function anchorsOk()
     return true
 end
 
--- The model agrees with the header's own size, and the anchors hold.
+-- Where a frame's first anchor puts it, from UIParent's bottom-left: left,
+-- bottom, right, top.
+local FX = { TOPLEFT = 0, LEFT = 0, BOTTOMLEFT = 0, TOP = 0.5, CENTER = 0.5, BOTTOM = 0.5, TOPRIGHT = 1, RIGHT = 1,
+    BOTTOMRIGHT = 1 }
+local FY = { BOTTOMLEFT = 0, BOTTOM = 0, BOTTOMRIGHT = 0, LEFT = 0.5, CENTER = 0.5, RIGHT = 0.5, TOPLEFT = 1, TOP = 1,
+    TOPRIGHT = 1 }
+local function screen(f, depth)
+    if f == UIParent then return 0, 0, f._width, f._height end
+    assert((depth or 0) < 60, "an anchor loop")
+    local p, rel, rp, x, y = f:GetPoint(1)
+    local l, b, r, t = screen(rel, (depth or 0) + 1)
+    l = l + (r - l) * FX[rp] + (x or 0) - f._width * FX[p]
+    b = b + (t - b) * FY[rp] + (y or 0) - f._height * FY[p]
+    return l, b, l + f._width, b + f._height
+end
+
+-- The shown cells' bounds, by group headers; no two shown tiles overlap.
+local function tiles()
+    local list = {}
+    for _, cells in ipairs({ L.cells, GRF.Profile().showPets and L.petCells or {} }) do
+        for _, c in ipairs(cells) do
+            if c._shown and c:GetAttribute("unit") then
+                local l, b, r, t = screen(c)
+                list[#list + 1] = { unit = c:GetAttribute("unit"), l = l, b = b, r = r, t = t }
+            end
+        end
+    end
+    return list
+end
+local function overlap()
+    local list = tiles()
+    for i, a in ipairs(list) do
+        for j = i + 1, #list do
+            local o = list[j]
+            if a.l < o.r - 0.01 and o.l < a.r - 0.01 and a.b < o.t - 0.01 and o.b < a.t - 0.01 then
+                return a.unit .. " over " .. o.unit
+            end
+        end
+    end
+end
+-- The grid's columns from the left, each "unit,unit" from the top.
+local function columns()
+    local at, xs = {}, {}
+    for _, e in ipairs(tiles()) do
+        if not e.unit:find("pet") then
+            local x = math.floor(e.l + 0.5)
+            if not at[x] then at[x] = {}; xs[#xs + 1] = x end
+            table.insert(at[x], e)
+        end
+    end
+    table.sort(xs)
+    local out = {}
+    for _, x in ipairs(xs) do
+        table.sort(at[x], function(a, b) return a.t > b.t end)
+        local names = {}
+        for _, e in ipairs(at[x]) do names[#names + 1] = (e.unit:gsub("raid", "")) end
+        out[#out + 1] = table.concat(names, ",")
+    end
+    return table.concat(out, " | "), xs
+end
+-- A raid by group: sizes[g] members of group g, numbered in order.
+local function raidOf(sizes)
+    WoW.raid = {}
+    for i = 1, 40 do WoW.units["raid" .. i] = nil end
+    local i = 0
+    for g = 1, 8 do
+        for _ = 1, sizes[g] or 0 do
+            i = i + 1
+            WoW.SetUnit("raid" .. i, { name = "Raider " .. i, class = "WARRIOR", player = true })
+            WoW.raid["raid" .. i] = { index = i, subgroup = g }
+        end
+    end
+end
+
+-- The model agrees with each header's own size, the cells are on the grid's
+-- rectangle as announced, and the anchors hold.
 local function agrees(label, wantN)
     local n = shown(L.cells)
     if wantN then eq(n, wantN, label .. ": cells shown") end
-    local w, h = Lay.HeaderSize(L.set, n, L.cellW, L.cellH)
-    check(math.abs(L.grid._width - w) < 0.01 and math.abs(L.grid._height - h) < 0.01,
-        string.format("%s: the header is %sx%s, the model %sx%s", label, L.grid._width, L.grid._height, w, h))
+    for k, hd in ipairs(L.headers) do
+        local mine = 0
+        for i = 1, 5 do if hd:GetAttribute("child" .. i):GetAttribute("unit") then mine = mine + 1 end end
+        local w, h = Lay.HeaderSize(L.set, mine, L.cellW, L.cellH)
+        check(math.abs(hd._width - w) < 0.01 and math.abs(hd._height - h) < 0.01,
+            string.format("%s: header %d is %sx%s, the model %sx%s", label, k, hd._width, hd._height, w, h))
+    end
+    local s = Lay._test.geometry()
+    local l, r, t = math.huge, -math.huge, -math.huge
+    for _, e in ipairs(tiles()) do
+        if not e.unit:find("pet") then l, r, t = math.min(l, e.l), math.max(r, e.r), math.max(t, e.t) end
+    end
+    check(math.abs(l - s.gridL) < 0.01 and math.abs(r - s.gridL - s.gridW) < 0.01 and math.abs(t - s.top) < 0.01,
+        string.format("%s: cells %s..%s top %s, the grid %s..%s top %s", label, l, r, t, s.gridL, s.gridL + s.gridW, s.top))
+    eq(overlap(), nil, label .. ": no tile over another")
     local ok, why = anchorsOk()
     check(ok, label .. ": " .. tostring(why))
 end
 
 -- Built by the client's code: 40 cells each, named by it.
 eq(#L.cells .. " " .. #L.petCells, "40 40", "the client's code precreated 40 cells and 40 pet cells")
-eq(L.cells[1]._name, "GlassRaidFramesGridUnitButton1", "named by the client's code")
+eq(L.cells[1]._name, "GlassRaidFramesGridGroup1UnitButton1", "named by the client's code")
 agrees("solo, show-solo on", 1)
 eq(L.cells[1]:GetNumPoints(), 1, "after precreation, the shown cell has its point only")
 
@@ -81,7 +168,8 @@ end
 local _, units = shown(L.cells)
 eq(table.concat(units, ","), "player,party1,party2,party3,party4", "the player, then party1..4")
 
--- Raids of every tier: the row up to 5, columns of 5 above, 80 wide from 21.
+-- Raids of full groups: the row up to 5, a column a group above, 80 wide
+-- from 5 columns.
 for _, n in ipairs({ 2, 5, 6, 10, 11, 20, 21, 25, 40 }) do
     raid(n)
     roster()
@@ -91,16 +179,93 @@ for _, n in ipairs({ 2, 5, 6, 10, 11, 20, 21, 25, 40 }) do
 end
 eq(L.grid._width, 8 * 80 + 7 * 6, "40: 8 columns of 80")
 
--- Groups with holes: grouped by subgroup, the list stays compact.
-WoW.raid = {}
-for i = 1, 10 do
-    local u = "raid" .. i
-    WoW.SetUnit(u, { name = "Raider " .. i, class = "WARRIOR", player = true })
-    WoW.raid[u] = { index = i, subgroup = i <= 5 and 1 or 3 }
-end
+-- A column is a raid group (#110): a short group keeps its empty spots, an
+-- empty one takes no column.
+raidOf({ 5, 4, 5, 5 })
+roster()
+agrees("19 with a short group 2", 19)
+eq(columns(), "1,2,3,4,5 | 6,7,8,9 | 10,11,12,13,14 | 15,16,17,18,19", "each group in its own column")
+eq(L.cellW, 96, "4 columns: full-width cells")
+raidOf({ 5, 0, 5 })
 roster()
 agrees("groups 1 and 3", 10)
 eq(L.grid._width, 96 + 6 + 96, "groups 1 and 3: two columns, no gap for group 2")
+raidOf({ 0, 3, 0, 0, 0, 0, 0, 4 })
+roster()
+agrees("groups 2 and 8", 7)
+eq(columns(), "1,2,3 | 4,5,6,7", "no group 1: group 2 first")
+raidOf({ 1, 1, 1, 1, 1, 1, 1, 1 })
+roster()
+agrees("8 groups of one", 8)
+eq(L.cellW, 80, "more than 4 columns: narrow cells, however few the members")
+
+-- In combat the columns in use stay where they are; a group that empties
+-- leaves its place, one that gets its first member shows right of the pets.
+for _, pets in ipairs({ false, true }) do
+    GRF.Settings.SetShowPets(pets)
+    raidOf({ 5, 4, 1 })
+    WoW.SetUnit("raidpet1", { name = "Pet" })
+    roster()
+    local label = pets and "pets on: " or "pets off: "
+    local _, xs = columns()
+    WoW.enterCombat()
+    WoW.raid.raid10.subgroup = 4
+    roster()
+    local cols, xs2 = columns()
+    eq(cols, "1,2,3,4,5 | 6,7,8,9 | 10", label .. "moved to an empty group in combat: shown, in a column of its own")
+    check(xs2[1] == xs[1] and xs2[2] == xs[2], label .. "the others didn't move")
+    eq(overlap(), nil, label .. "over nobody")
+    WoW.raid.raid9.subgroup = 4
+    WoW.raid.raid1.subgroup = 2
+    roster()
+    eq(columns(), "2,3,4,5 | 1,6,7,8 | 9,10", label .. "moves between groups follow at once")
+    eq(#WoW.blocked, 0, label .. "nothing blocked")
+    WoW.leaveCombat()
+    agrees(label .. "after combat", 10)
+    WoW.units.raidpet1 = nil
+end
+GRF.Settings.SetShowPets(false)
+
+-- The row grows in combat about its centre in the HUD, rightward at the side.
+for _, mode in ipairs({ "hud", "side" }) do
+    GRF.Settings.SetLayoutMode(mode)
+    raidOf({ 2 })
+    roster()
+    local _, xs = columns()
+    WoW.enterCombat()
+    raidOf({ 4 })
+    roster()
+    local _, xs2 = columns()
+    eq(#xs2, 4, mode .. ": the row grew in combat")
+    eq(xs2[1], xs[1] - (mode == "hud" and 102 or 0), mode .. ": and kept its " .. (mode == "hud" and "centre" or "left edge"))
+    WoW.leaveCombat()
+end
+
+-- A party that becomes a raid in combat and outgrows the row: rows above it,
+-- everyone listed, the first row where it was.
+for _, mode in ipairs({ "hud", "side" }) do
+    GRF.Settings.SetLayoutMode(mode)
+    raidOf({ 3, 2 })
+    roster()
+    agrees("a raid of 5 in two groups, " .. mode, 5)
+    local _, xs = columns()
+    WoW.enterCombat()
+    raidOf({ 5, 5, 2 })
+    roster()
+    eq(L.set.name, "row", "the row stays in combat")
+    eq(shown(L.cells), 12, mode .. ": 12 in rows, nobody cut off")
+    local cols, xs2 = columns()
+    eq(cols, "11,6,1 | 12,7,2 | 8,3 | 9,4 | 10,5", mode .. ": rows stacked upward")
+    eq(xs2[1], xs[1], mode .. ": the first row didn't move")
+    raidOf({ 40 / 8, 5, 5, 5, 5, 5, 5, 5 })
+    roster()
+    eq(shown(L.cells), 40, mode .. ": all 40 listed")
+    eq(overlap(), nil, mode .. ": no tile over another")
+    eq(#WoW.blocked, 0, "nothing blocked")
+    WoW.leaveCombat()
+    agrees(mode .. ": after combat", 40)
+end
+GRF.Settings.SetLayoutMode("hud")
 
 -- Raid pets: columns of 10 on the grid's right; the model's union counts them.
 GRF.Settings.SetShowPets(true)

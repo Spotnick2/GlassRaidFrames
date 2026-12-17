@@ -2,17 +2,20 @@
 -- docs/GROUP-LAYOUT.md; what it rests on was measured on 70450
 -- (docs/FOREVER-PROBE.md item 14).
 --
--- One SecureGroupHeaderTemplate for the whole group, sized by it: up to 5
--- members a row, more in columns of 5 (ceil(n/5) of them), the set chosen by
--- member count out of combat. Cells are the role's saved size (96x60 by
--- default), 80/96 as wide at 21 members or more.
+-- Eight SecureGroupHeaderTemplates of 5 cells in one container, sized by the
+-- group: up to 5 members a row, more in columns, one per raid group in use
+-- (#110: one header listing everyone closed a short group's column with the
+-- next group's members). The set is chosen by member count out of combat.
+-- Cells are the role's saved size (96x60 by default), 80/96 as wide with more
+-- than 4 columns.
 -- Pets: in a raid, a raid-only pet header in columns of 10 on the grid's
 -- right edge, one column always reserved while pets show; in a party, five
 -- fixed buttons under their owners, behind a visibility driver.
 -- Placed on a baseline: centred above the action bars (the HUD) or at the
--- side. In combat nothing of ours moves; the client's own reflow does, and
--- the grid, anchored by its bottom, grows upward. Every change waits in the
--- combat queue and is reconciled once after combat.
+-- side. In combat nothing of ours moves; the client's own reflow does: the
+-- row grows upward, and a group that gets its first member in combat shows
+-- right of the pets. Every change waits in the combat queue and is reconciled
+-- once after combat.
 --
 -- Layout.Install puts these functions over Header's at ADDON_LOADED when the
 -- layout is on, so every caller keeps calling Header. Header.lua stays the
@@ -25,13 +28,14 @@ local Layout = {}
 GRF.Layout = Layout
 
 Layout.CELL_W, Layout.CELL_H = 96, 60
-Layout.TIER = 21                 -- from this many members, cells narrow
+Layout.GROUPS, Layout.PER_GROUP = 8, 5
+Layout.TIER = 5                  -- from this many columns, cells narrow (21 members in full groups)
 Layout.TIER_RATIO = 80 / 96
 Layout.GAP = 6
 Layout.ROW_MAX = 5               -- up to this many members: the row
 Layout.PET_W, Layout.PET_H, Layout.PET_GAP = 64, 28, 4
 Layout.PETS_PER_COLUMN, Layout.PET_COLUMNS = 10, 4
-Layout.COUNT = 40                -- grid and raid-pet children, precreated
+Layout.COUNT = 40                -- grid (8 x 5) and raid-pet children, precreated
 Layout.PARTY_PET_H = 30
 Layout.BASE = 152 / 1080         -- the baseline, a fraction of UIParent's height
 Layout.ROW_LIFT = 68             -- the row's bottom over the baseline, raw units
@@ -47,25 +51,27 @@ Layout.DRIVER = "[@raid1,exists] hide; show"
 Layout.DRIVER_NO_SOLO = "[@raid1,exists] hide; [@party1,exists] show; hide"
 
 -- Every attribute a set states, so a swap leaves nothing of the other (a key
--- a set leaves out is cleared). showSolo is the player's setting.
-Layout.KEYS = { "showRaid", "showParty", "showPlayer", "showSolo", "groupBy", "groupingOrder", "point",
+-- a set leaves out is cleared). showSolo is the player's setting; groupFilter
+-- and startingIndex are each header's own (attribute()).
+Layout.KEYS = { "showRaid", "showParty", "showPlayer", "showSolo", "groupFilter", "startingIndex", "point",
     "xOffset", "yOffset", "unitsPerColumn", "maxColumns", "columnAnchorPoint", "columnSpacing" }
 -- Both sets keep the other kind's attributes on: a group that changes kind in
 -- combat still lists everyone (RAID is checked first).
+-- The columns: header k lists raid group k. A party counts as group 1
+-- (SecureGroupHeaders.lua:318), so only header 1 lists one.
 Layout.COLUMNS = { name = "columns", showRaid = true, showParty = true, showPlayer = true,
-    groupBy = "GROUP", groupingOrder = "1,2,3,4,5,6,7,8", point = "TOP", xOffset = 0, yOffset = -Layout.GAP,
-    unitsPerColumn = 5, maxColumns = 8, columnAnchorPoint = "LEFT", columnSpacing = Layout.GAP }
--- No groupBy: a party in INDEX order (player, party1..4) keeps the party
--- pets under their owners.
+    point = "TOP", xOffset = 0, yOffset = -Layout.GAP, unitsPerColumn = 5, maxColumns = 1 }
+-- The row: every header lists everyone, header k from the (5k-4)th on, so a
+-- group that grows past 5 in combat goes on in rows above. A party in INDEX
+-- order (player, party1..4) keeps the party pets under their owners.
 Layout.ROW = { name = "row", showRaid = true, showParty = true, showPlayer = true,
-    point = "LEFT", xOffset = Layout.GAP, yOffset = 0, unitsPerColumn = 5, maxColumns = 8,
-    columnAnchorPoint = "BOTTOM", columnSpacing = Layout.GAP }
+    point = "LEFT", xOffset = Layout.GAP, yOffset = 0, unitsPerColumn = 5, maxColumns = 1 }
 Layout.PETS = { showRaid = true, point = "TOP", xOffset = 0, yOffset = -Layout.PET_GAP,
     unitsPerColumn = Layout.PETS_PER_COLUMN, maxColumns = Layout.PET_COLUMNS, columnAnchorPoint = "LEFT",
     columnSpacing = Layout.GAP }
 
 -- What is built and applied (nil before the build).
-local L = { cells = {}, petCells = {}, partyPets = {} }
+local L = { headers = {}, cells = {}, petCells = {}, partyPets = {} }
 
 local function sane(v) return type(v) == "number" and v == v and v > -10000 and v < 10000 end
 
@@ -114,10 +120,11 @@ function Layout.TileSize()
     return w or Layout.CELL_W, h or Layout.CELL_H
 end
 
--- The cell for the group as it is: narrower from 21 members.
-function Layout.CellSize()
+-- The cell for a grid of so many columns: narrower from 5, so the widest
+-- grid is 8 narrow columns however the raid is spread over its groups.
+function Layout.CellSize(columns)
     local w, h = Layout.TileSize()
-    if members() >= Layout.TIER then w = math.floor(w * Layout.TIER_RATIO + 0.5) end
+    if columns >= Layout.TIER then w = math.floor(w * Layout.TIER_RATIO + 0.5) end
     return w, h
 end
 
@@ -152,9 +159,35 @@ function Layout.HeaderSize(set, n, w, h)
     return cw, ch
 end
 
+-- The whole grid: the row (more than 5 only after joins in combat), or one
+-- column of 5 per group in use, a short group's empty spots included.
+function Layout.GridSize(set, n, columns, w, h)
+    if set == Layout.COLUMNS then
+        columns = math.max(1, columns)
+        return columns * w + (columns - 1) * Layout.GAP, Layout.PER_GROUP * h + (Layout.PER_GROUP - 1) * Layout.GAP
+    end
+    local rows = math.max(1, math.ceil(n / Layout.PER_GROUP))
+    return (Layout.HeaderSize(set, math.min(n, Layout.PER_GROUP), w, h)), rows * h + (rows - 1) * Layout.GAP
+end
+
 local function units(list)
     local n = 0
     for _, c in ipairs(list) do if c:GetAttribute("unit") ~= nil then n = n + 1 end end
+    return n
+end
+
+-- Whether a header lists anyone (the client fills its children from the first).
+local function inUse(h)
+    local first = h:GetAttribute("child1")
+    return first ~= nil and first:GetAttribute("unit") ~= nil
+end
+
+-- The columns the group takes: 0 for the row, else the groups in use.
+local function columnsInUse()
+    local n = 0
+    if L.set == Layout.COLUMNS then
+        for _, h in ipairs(L.headers) do if inUse(h) then n = n + 1 end end
+    end
     return n
 end
 
@@ -190,13 +223,13 @@ end
 
 -- Where everything goes for the applied set and the roster as the headers
 -- list it now: the grid's rectangle and the union with the pets. `mock`
--- ({ set, n, pets, cellW, cellH }) describes a raid that isn't there: the
+-- ({ set, n, columns, pets, cellW, cellH }) describes a raid that isn't there: the
 -- preview.
 local function geometry(mock)
     local set, cw, ch = L.set, L.cellW, L.cellH
-    local n = units(L.cells)
-    if mock then set, n, cw, ch = mock.set, mock.n, mock.cellW, mock.cellH end
-    local gw, gh = Layout.HeaderSize(set, n, cw, ch)
+    local n, columns = units(L.cells), columnsInUse()
+    if mock then set, n, columns, cw, ch = mock.set, mock.n, mock.columns, mock.cellW, mock.cellH end
+    local gw, gh = Layout.GridSize(set, n, columns, cw, ch)
     local mode = Layout.ModeOf(GRF.role)
     local ax, ay = anchorFor(mode)
     local gy = ay + (set == Layout.ROW and Layout.ROW_LIFT or 0)
@@ -231,25 +264,73 @@ end
 -- run #238).
 local function relay(h) h:SetAttribute("point", h:GetAttribute("point")) end
 
-local function setAll(h, set)
-    for _, k in ipairs(Layout.KEYS) do
-        local v = set[k]
-        if k == "showSolo" then v = showSolo() end
-        h:SetAttribute(k, v)
-    end
+-- Header k's value for an attribute of a set (no k: the raid pets' header).
+local function attribute(set, key, k)
+    if key == "showSolo" then return showSolo() end
+    if key == "groupFilter" and set == Layout.COLUMNS then return tostring(k) end
+    if key == "startingIndex" then return set == Layout.ROW and (k - 1) * Layout.PER_GROUP + 1 or 1 end
+    return set[key]
 end
 
--- The orientation batch: _ignore on, the complete set, every child's anchors
--- cleared (the client clears only the unused ones, and a shown cell would
--- keep its old anchor beside the new), _ignore off, one refresh.
+local function setAll(h, set, k)
+    for _, key in ipairs(Layout.KEYS) do h:SetAttribute(key, attribute(set, key, k)) end
+end
+
+-- The orientation batch, per header: _ignore on, the complete set, every
+-- child's anchors cleared (the client clears only the unused ones, and a
+-- shown cell would keep its old anchor beside the new), _ignore off, one
+-- refresh.
 local function applySet(set)
-    local g = L.grid
-    g:SetAttribute("_ignore", "attributeChanges")
-    setAll(g, set)
-    for _, c in ipairs(L.cells) do c:ClearAllPoints() end
-    g:SetAttribute("_ignore", nil)
+    for k, h in ipairs(L.headers) do
+        h:SetAttribute("_ignore", "attributeChanges")
+        setAll(h, set, k)
+        for i = 1, Layout.PER_GROUP do
+            local c = h:GetAttribute("child" .. i)
+            if c then c:ClearAllPoints() end
+        end
+        h:SetAttribute("_ignore", nil)
+    end
     L.set = set
-    relay(g)
+    for _, h in ipairs(L.headers) do relay(h) end
+end
+
+-- The headers in their container, and the raid pets on the grid's right edge.
+-- The row: header 1 on the container's bottom, so it stays centred as it
+-- grows in combat, the others stacked above. The columns: the groups in use
+-- from the left. The empty groups wait in line right of the pets: one that
+-- gets a member in combat covers nobody, and takes its column after it. A
+-- group that empties in combat keeps its width, so nothing beside it moves.
+local function arrange()
+    local headers, g = L.headers, L.grid
+    -- All cleared first: an old anchor could close a loop with a new one.
+    for _, h in ipairs(headers) do h:ClearAllPoints() end
+    if L.pets then L.pets:ClearAllPoints() end
+    local edge, waiting = headers[1], {}
+    if L.set == Layout.ROW then
+        local p = Layout.ModeOf(GRF.role) == "hud" and "BOTTOM" or "BOTTOMLEFT"
+        headers[1]:SetPoint(p, g, p, 0, 0)
+        for k = 2, #headers do headers[k]:SetPoint("BOTTOMLEFT", headers[k - 1], "TOPLEFT", 0, Layout.GAP) end
+    else
+        local x, any = 0, columnsInUse() > 0
+        for k, h in ipairs(headers) do
+            if inUse(h) or (k == 1 and not any) then
+                h:SetPoint("TOPLEFT", g, "TOPLEFT", x, 0)
+                x, edge = x + L.cellW + Layout.GAP, h
+            else
+                waiting[#waiting + 1] = h
+            end
+        end
+    end
+    -- One secure frame to another: the pets follow the row's own resize in
+    -- combat (M2, run #238).
+    if L.pets then
+        L.pets:SetPoint("TOPLEFT", edge, "TOPRIGHT", Layout.GAP, 0)
+        if petsOn() then edge = L.pets end
+    end
+    for _, h in ipairs(waiting) do
+        h:SetPoint("TOPLEFT", edge, "TOPRIGHT", Layout.GAP, 0)
+        edge = h
+    end
 end
 
 -- Resize tiles; one tile's relayout failing never stops the rest.
@@ -288,8 +369,6 @@ local function applyPets()
     if ok then L.driver = want else API.Fail("party pets", err) end
 end
 
--- The grid on its anchor, and the insecure box (the mover's target) on the
--- union.
 -- The state others read, and the insecure box (the mover's target) on its
 -- union.
 local function setState(s)
@@ -300,10 +379,12 @@ local function setState(s)
     L.box:SetSize(bw, bh)
 end
 
+-- The grid's container on its anchor, at the grid's size.
 local function place()
     local s = geometry()
     local g = L.grid
     g:ClearAllPoints()
+    g:SetSize(s.gridW, s.gridH)
     if s.mode == "hud" then
         g:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", s.gridL + s.gridW / 2, s.gridB)
     else
@@ -409,17 +490,22 @@ function Layout.Apply()
     L.from = nil
     if L.snapNext then from, L.snapNext = nil, nil end   -- the screen changed: a canonical place
     local set = Layout.WantSet()
-    local cw, ch = Layout.CellSize()
+    -- The set first: the headers then list the group by it, and the columns
+    -- in use give the cell.
+    if set ~= L.set then applySet(set) end
+    local cw, ch = Layout.CellSize(columnsInUse())
     local resized = cw ~= L.cellW or ch ~= L.cellH
     if resized then
         L.cellW, L.cellH = cw, ch
         resizeAll(L.cells, cw, ch)
         resizeAll(L.partyPets, cw, Layout.PARTY_PET_H)
+        for _, h in ipairs(L.headers) do relay(h) end   -- a header sizes itself from child 1
     end
-    -- A new size re-lays too: the header sizes itself from child 1.
-    if set ~= L.set or resized then applySet(set) end
-    if L.grid:GetAttribute("showSolo") ~= showSolo() then L.grid:SetAttribute("showSolo", showSolo()) end
+    for _, h in ipairs(L.headers) do
+        if h:GetAttribute("showSolo") ~= showSolo() then h:SetAttribute("showSolo", showSolo()) end
+    end
     applyPets()
+    arrange()
     place()
     if from then glideFrom(from) else Layout.Snap() end
     -- Nothing glides until the loading screen has lifted: every placement
@@ -437,13 +523,14 @@ end
 -- Building (out of combat, the build step of the combat queue)
 --------------------------------------------------------------------------------
 
--- Laying out n cells in several columns gives child 1 the column anchor too,
--- and the one-column pass back to the real roster keeps it (run #238): every
--- child's anchors are cleared and the header re-laid.
+-- Laying out n cells in several columns (the pets) gives child 1 the column
+-- anchor too, and the one-column pass back to the real roster keeps it (run
+-- #238): every child's anchors are cleared and the header re-laid.
 local function precreate(h, n)
+    local first = h:GetAttribute("startingIndex")
     h:SetAttribute("startingIndex", 1 - n)
     h:Show()
-    h:SetAttribute("startingIndex", 1)
+    h:SetAttribute("startingIndex", first)
     local i = 1
     while h:GetAttribute("child" .. i) do
         h:GetAttribute("child" .. i):ClearAllPoints()
@@ -458,9 +545,7 @@ local function buildPets(setup)
     h:SetAttribute("templateType", "Button")
     setAll(h, Layout.PETS)
     h:SetAttribute("showSolo", nil)
-    -- One secure frame to another: the grid's own resize in combat carries
-    -- the pets along (M2, run #238).
-    h:SetPoint("TOPLEFT", L.grid, "TOPRIGHT", Layout.GAP, 0)
+    h:SetPoint("TOPLEFT", L.grid, "TOPRIGHT", Layout.GAP, 0)   -- arrange() anchors it to the last column
     precreate(h, Layout.COUNT)
     Header.Collect(h, L.petCells, setup, true)
     resizeAll(L.petCells, Layout.PET_W, Layout.PET_H)
@@ -469,7 +554,7 @@ local function buildPets(setup)
 end
 
 -- Five fixed buttons, each under its owner's cell: the client lists a party
--- as the player, then party1..4 (the row has no groupBy).
+-- as the player, then party1..4, and the row keeps that order in header 1.
 local function buildPartyPets(setup)
     local holder = CreateFrame("Frame", "GlassRaidFramesPartyPets", UIParent)
     L.holder = holder
@@ -486,15 +571,21 @@ end
 
 function Layout.Build(setup)
     if L.grid then return end
-    local g = CreateFrame("Frame", "GlassRaidFramesGrid", UIParent, "SecureGroupHeaderTemplate")
-    g:SetAttribute("template", Header.TEMPLATE)
-    g:SetAttribute("templateType", "Button")
+    local g = CreateFrame("Frame", "GlassRaidFramesGrid", UIParent)
     L.grid = g
     L.set = Layout.WantSet()
-    setAll(g, L.set)
+    g:SetSize(Layout.CELL_W, Layout.CELL_H)
     g:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", UIParent:GetWidth() / 2, UIParent:GetHeight() * Layout.BASE)
-    precreate(g, Layout.COUNT)
-    Header.Collect(g, L.cells, setup)
+    for k = 1, Layout.GROUPS do
+        local h = CreateFrame("Frame", "GlassRaidFramesGridGroup" .. k, g, "SecureGroupHeaderTemplate")
+        h:SetAttribute("template", Header.TEMPLATE)
+        h:SetAttribute("templateType", "Button")
+        setAll(h, L.set, k)
+        h:SetPoint("TOPLEFT", g, "TOPLEFT", 0, 0)   -- arrange() places it
+        precreate(h, Layout.PER_GROUP)
+        L.headers[k] = h
+        Header.Collect(h, L.cells, setup)
+    end
     L.box = CreateFrame("Frame", "GlassRaidFramesLayoutBox", UIParent)
     Header.container = L.box
     -- The pets must not cost the grid.
@@ -671,9 +762,9 @@ function Layout.Preview(n)
     if not (petCount and L.grid) or InCombatLockdown() then return false end
     if not L.previewFrame then L.previewFrame = CreateFrame("Frame", "GlassRaidFramesPreview", UIParent) end
     L.preview = n
-    local cw, ch = Layout.TileSize()
-    if n >= Layout.TIER then cw = math.floor(cw * Layout.TIER_RATIO + 0.5) end
-    local m = { set = Layout.COLUMNS, n = n, pets = petsOn() and petCount or 0, cellW = cw, cellH = ch }
+    local columns = math.ceil(n / Layout.PER_GROUP)
+    local cw, ch = Layout.CellSize(columns)
+    local m = { set = Layout.COLUMNS, n = n, columns = columns, pets = petsOn() and petCount or 0, cellW = cw, cellH = ch }
     local s = geometry(m)
     local names = Layout.PREVIEW_NAMES
     for i = 1, n do
@@ -794,5 +885,5 @@ if type(reg) == "table" and type(reg.RegisterCallback) == "function" then
 end
 
 Layout._test = { L = L, geometry = geometry, watcher = watcher, applySet = applySet, glider = glider,
-    gliding = function() return gliding end, capture = capture, glideFrom = glideFrom, mocks = mocks,
+    arrange = arrange, gliding = function() return gliding end, capture = capture, glideFrom = glideFrom, mocks = mocks,
     mockPets = mockPets, combat = combat, login = login }

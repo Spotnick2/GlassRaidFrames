@@ -674,16 +674,32 @@ local function addon() return rawget(_G, "GlassRaidFrames") end
 -- shipped sets keep raid, party and player on, so the raid's members, else
 -- the party with you, else you if the grid shows you solo (Codex P2 on #73:
 -- a grid is checked against the roster, not only against itself).
-local function rosterCells(grid)
+local function rosterCells(header)
     local n
     if IsInRaid() then
         n = GetNumGroupMembers()
     elseif IsInGroup() then
         n = GetNumSubgroupMembers() + 1
     else
-        n = grid:GetAttribute("showSolo") and 1 or 0
+        n = header:GetAttribute("showSolo") and 1 or 0
     end
     return math.min(n, 40)
+end
+
+-- The raid's members by group, from the raid API: { [group] = { unit = true } },
+-- and how many groups have anyone.
+local function raidGroups()
+    local by, used = {}, 0
+    if not IsInRaid() then return by, used end
+    for i = 1, GetNumGroupMembers() do
+        local ok, _, _, sub = pcall(GetRaidRosterInfo, i)
+        sub = ok and num(sub) or nil
+        if sub and sub >= 1 then
+            if not by[sub] then by[sub] = {}; used = used + 1 end
+            by[sub]["raid" .. i] = true
+        end
+    end
+    return by, used
 end
 
 local function shipped()
@@ -694,8 +710,11 @@ local function shipped()
         raid = IsInRaid() == true, group = IsInGroup() == true, combat = InCombatLockdown() == true }
     if not (r.on and L and L.grid and L.set) then return r end
     r.set, r.cellW, r.cellH = L.set.name, L.cellW, L.cellH
-    r.grid, r.cells, r.want = box(L.grid), cellsOf(L.cells), rosterCells(L.grid)
-    r.model = { Lay.HeaderSize(L.set, r.cells.n, L.cellW, L.cellH) }
+    -- The row is header 1's (it follows the roster in combat); the columns
+    -- are the container's (#110).
+    r.grid, r.cells, r.want = box(r.set == "row" and L.headers[1] or L.grid), cellsOf(L.cells), rosterCells(L.headers[1])
+    r.groups = select(2, raidGroups())
+    r.model = { Lay.GridSize(L.set, r.cells.n, r.groups, L.cellW, L.cellH) }
     r.petsShown = L.pets ~= nil and L.pets:IsShown()
     r.petCells = cellsOf(L.petCells)
     r.holder, r.driver = L.holder ~= nil and L.holder:IsShown(), L.driver
@@ -749,14 +768,16 @@ local function gridCheck(opts)
         need(n == r.want, string.format("%d cells shown, the roster lists %d", n, r.want))
         need(g ~= nil, "no grid rect")
         if g and n > 0 then
-            need(near(g.w, r.model[1]) and near(g.h, r.model[2]),
+            -- In combat the columns' container waits, and a row over 5 goes on
+            -- in the headers above the first.
+            need(r.combat and (r.set ~= "row" or n > 5) or near(g.w, r.model[1]) and near(g.h, r.model[2]),
                 string.format("grid %.1fx%.1f, the client's formula %.1fx%.1f", g.w, g.h, r.model[1], r.model[2]))
             need(r.cells.maxPoints <= 2, "a cell has " .. r.cells.maxPoints .. " anchors")
             local lines, across = math.ceil(n / 5), math.min(n, 5)
             if r.set == "row" then
                 need(r.cells.rows == lines and r.cells.cols == across, r.cells.cols .. " columns x " .. r.cells.rows .. " rows")
             else
-                need(r.cells.cols == lines and r.cells.rows == across, r.cells.cols .. " columns x " .. r.cells.rows .. " rows")
+                need(r.combat or r.cells.cols == r.groups, r.cells.cols .. " columns for " .. r.groups .. " groups")
             end
         end
         if not r.combat then
@@ -802,8 +823,72 @@ local function legacyCheck()
         .. " state " .. stateText(ok and s or nil)
 end
 
-Probe:Steps("grid", {
+-- A column is a raid group (#110): every header shows exactly its group's
+-- members, in a column of their own; no two tiles overlap; out of combat the
+-- columns are in group order, one step apart. opts.combat as above.
+local function groupsCheck(opts)
+    return function()
+        local r = shipped()
+        say("groups: " .. shippedLine(r))
+        if not (r.on and r.set) then return false, shippedLine(r) end
+        local L, gap = addon().Layout._test.L, addon().Layout.GAP
+        local probs = {}
+        local function need(ok, why) if not ok then probs[#probs + 1] = why end end
+        need(r.raid, "not in a raid")
+        need(r.set == "columns", "the set is " .. r.set .. " (more than 5 members?)")
+        if opts.combat ~= nil then need(r.combat == opts.combat, opts.combat and "not in combat" or "in combat") end
+        local by, lastLeft, boxes = raidGroups(), nil, {}
+        for k, h in ipairs(L.headers) do
+            local want, left, names = by[k] or {}, nil, {}
+            local missing = {}
+            for u in pairs(want) do missing[u] = true end
+            for i = 1, 5 do
+                local c = h:GetAttribute("child" .. i)
+                if c and c:IsShown() then
+                    local u, bx = tostring(c:GetAttribute("unit")), box(c)
+                    names[#names + 1] = u
+                    need(want[u], u .. " is shown in column " .. k .. ", not its group")
+                    missing[u] = nil
+                    if bx then
+                        need(left == nil or near(left, bx.l), "group " .. k .. " isn't one column")
+                        left = bx.l
+                        for _, o in ipairs(boxes) do
+                            need(bx.l > o.r - 0.5 or o.l > bx.r - 0.5 or bx.b > o.t - 0.5 or o.b > bx.t - 0.5,
+                                u .. " overlaps " .. o.unit)
+                        end
+                        bx.unit = u
+                        boxes[#boxes + 1] = bx
+                    end
+                end
+            end
+            for u in pairs(missing) do need(false, u .. " of group " .. k .. " isn't shown") end
+            if #names > 0 then say(string.format("groups: %d at %s: %s", k, show(left), table.concat(names, ","))) end
+            if left and not r.combat then
+                need(lastLeft == nil or near(left, lastLeft + r.cellW + gap), "group " .. k .. " isn't next to the one before")
+                lastLeft = left
+            end
+        end
+        need(#G.blocked == 0, "blocked: " .. table.concat(G.blocked, ", "))
+        return #probs == 0, table.concat(probs, "; "), shippedLine(r)
+    end
+end
+
+Probe:Steps("groups", {
     rev = 1,
+    title = "A column is a raid group (#110): in a raid of 6 or more",
+    { text = "Out of combat, in a raid of more than 5, best with a group that isn't full. Then Next.",
+      check = groupsCheck({ combat = false }), screenshot = "groups out of combat" },
+    { text = "Open the raid panel (O, Raid). Does each column hold exactly one group, in order?", ask = true },
+    { text = "Start combat and stay in it.", event = "PLAYER_REGEN_DISABLED" },
+    { text = "In combat: have the leader move someone to another group, best an empty one. Then Next. Can't? Skip.",
+      check = groupsCheck({ combat = true }), screenshot = "groups moved in combat" },
+    { text = "Leave combat and wait.", wait = outOfCombat, timeout = 600,
+      check = groupsCheck({ combat = false }), screenshot = "groups after combat" },
+    { text = "Type /reload (or press Reload now) so the log reaches the disk.", reload = true },
+})
+
+Probe:Steps("grid", {
+    rev = 2,
     title = "The group layout in game (#69): Glass Raid Frames' own grid",
     { text = "Glass Raid Frames with its group layout on (the default). Off? Type /grf layout on and /reload: the "
         .. "panel comes back here. Then Next.",
@@ -1002,5 +1087,5 @@ end, "[bars|swap|collapse|candidate] #69's grid, raid-pet header and party pets 
 NS._layout = { LAYOUT = LAYOUT, LP = LP, expectSize = expectSize, wantCells = wantCells, build = build,
     state = state, check = check, applySet = applySet, sync = sync, swap = swap, bars = bars, force = force,
     released = released, precreate = precreate, collapse = collapse, buildCandidate = buildCandidate,
-    candidateHolds = candidateHolds, G = G, gridCheck = gridCheck, legacyCheck = legacyCheck, gridEv = gridEv,
+    candidateHolds = candidateHolds, G = G, gridCheck = gridCheck, groupsCheck = groupsCheck, legacyCheck = legacyCheck, gridEv = gridEv,
     previewAt = previewAt, switchMode = switchMode, cleanRun = cleanRun }
