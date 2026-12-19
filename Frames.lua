@@ -37,6 +37,12 @@ Frames.PET = { 0.3, 0.85, 0.4 }         -- pets: one colour, as Blizzard's frame
 -- (measured): only tanks and healers get an icon, so it means something.
 Frames.ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer" }
 
+-- The ready check (#112): Blizzard's raid icons by GetReadyCheckStatus's answer,
+-- and how long they stay once it ends (its DEFAULT_READY_CHECK_STAY_TIME).
+Frames.READY_ATLAS = { ready = "UI-LFG-ReadyMark-Raid", notready = "UI-LFG-DeclineMark-Raid",
+                       waiting = "UI-LFG-PendingMark-Raid" }
+Frames.READY_STAY = 10
+
 -- fn(...) if it returns a plain value, else nil (secret or a throw = unknown).
 local function plain(fn, ...)
     if not fn then return nil end
@@ -143,6 +149,11 @@ function Frames.Setup(b)
     status:SetPoint("TOPRIGHT", body, "TOPRIGHT", -inset - 3, -inset - 3)
     b.statusText = status
 
+    -- The ready check's answer: large, in the middle, over the name for the
+    -- few seconds it lasts (#112). Sized in Frames.Layout.
+    b.readyIcon = icon(over, 24)
+    b.readyIcon:SetPoint("CENTER", body, "CENTER", 0, 0)
+
     -- The name, centred in the tile both ways, as Cell draws it (owner's
     -- side-by-side screenshots).
     local name = Glass.Font(g.top, 10, "CENTER")
@@ -205,6 +216,11 @@ end
 Frames.NAME_RATIO = 0.28
 function Frames.NameSize(h)
     return math.max(9, math.min(22, math.floor(h * Frames.NAME_RATIO + 0.5)))
+end
+
+-- The ready check icon: a little under half the tile's height (27 at 60).
+function Frames.ReadySize(h)
+    return math.max(16, math.min(32, math.floor(h * 0.45 + 0.5)))
 end
 
 -- The name a tile shows: the first name, as Cell does ("Draku"). Forever's
@@ -306,6 +322,7 @@ function Frames.Layout(b)
     end
     local f = Glass.FONTS[Glass.fontKey] or Glass.FONTS.arial
     b.nameText:SetFont(f.file, Frames.NameSize(h) + f.bump, "")
+    b.readyIcon:SetSize(Frames.ReadySize(h), Frames.ReadySize(h))
     -- A pet's heal spots depend on its width (Indicators.PetSpots).
     if b.isPet and GRF.Indicators then GRF.Indicators.Resized(b) end
 end
@@ -380,6 +397,58 @@ Engine.SetPainter("indicators", function(b, u)
         ind.role:Hide()
     end
 end)
+
+-- The ready check (#112). While it runs, the client is asked for each answer
+-- (GetReadyCheckStatus, as Blizzard's frames do). Once it ends, the answers it
+-- gave are shown from here for READY_STAY seconds, someone who never answered
+-- as not ready. Kept by person (GUID), so a roster change in those seconds
+-- doesn't show one player's answer on another's tile. A secret answer is
+-- unknown: no icon.
+local ready = { phase = nil, answers = {}, round = 0 }   -- phase: "live", "done" or nil
+
+Engine.SetPainter("ready", function(b, u)
+    local answer
+    if ready.phase and not b.isPet then
+        local who = b.guid or u
+        if ready.phase == "live" then
+            ready.answers[who] = plain(rawget(_G, "GetReadyCheckStatus"), u)
+        end
+        answer = ready.answers[who]
+    end
+    local atlas = Frames.READY_ATLAS[answer]
+    if atlas and API.AtlasExists(atlas) then
+        b.readyIcon:SetAtlas(atlas)
+        b.readyIcon:Show()
+    else
+        b.readyIcon:Hide()
+    end
+end)
+
+-- Painted at once (Engine.PaintNow): the last answer and the end can come in
+-- the same frame, and the client may not keep the answers after the end.
+local readyEvents = CreateFrame("Frame")
+readyEvents:SetScript("OnEvent", function(_, event)
+    if event == "READY_CHECK" then
+        ready.phase, ready.answers, ready.round = "live", {}, ready.round + 1
+    elseif event == "READY_CHECK_CONFIRM" then
+        -- No start seen (a /reload during the check): it is running all the same.
+        ready.phase = ready.phase or "live"
+    elseif event == "READY_CHECK_FINISHED" then
+        if ready.phase ~= "live" then return end
+        ready.phase = "done"
+        for who, answer in pairs(ready.answers) do
+            if answer == "waiting" then ready.answers[who] = "notready" end
+        end
+        local round = ready.round
+        C_Timer.After(Frames.READY_STAY, function()
+            if ready.round ~= round then return end   -- a new check started meanwhile
+            ready.phase, ready.answers = nil, {}
+            Engine.PaintNow("ready")
+        end)
+    end
+    Engine.PaintNow("ready")
+end)
+API.RegisterEvents(readyEvents, { "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED" })
 
 Engine.SetPainter("heal", function(b, u)
     local pred = b.healPred

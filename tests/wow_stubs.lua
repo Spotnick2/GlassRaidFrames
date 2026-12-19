@@ -569,6 +569,8 @@ end
 -- Indicators. Unit fields: raidTarget (index or nil), leader, assistant, pvp,
 -- ffa, faction. WoW.masterLooter: the player is master looter.
 function GetRaidTargetIndex(u) return unitField(u, "raidTarget") end
+-- Unit field readyCheck: "waiting", "ready", "notready", or nil with no check.
+function GetReadyCheckStatus(u) return unitField(u, "readyCheck") end
 function SetRaidTargetIconTexture(tex, index) tex._raidIndex = index end
 function Methods.SetSpriteSheetCell(t, cell, rows, cols) t._raidIndex, t._sheet = cell, { rows, cols } end
 function UnitIsGroupLeader(u) return unitField(u, "leader") end
