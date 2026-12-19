@@ -425,7 +425,8 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
   whose unit changes:
   - a unit→frames map kept by `Engine.SetUnit`;
   - one `RegisterEvent` frame for the unit events (tokens move between frames);
-  - channels (`name`, `health`, `indicators`, `range`) flushed once per rendered frame;
+  - channels (`name`, `health`, `indicators`, `range`, ...) flushed once per rendered frame, or
+    painted at once by `Engine.PaintNow` (the ready check);
   - a full repaint on `GROUP_ROSTER_UPDATE`, because a token can change person without
     changing frame;
   - a shared ticker for range (`UNIT_IN_RANGE_UPDATE` wasn't delivered).
@@ -440,6 +441,13 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
     "unchecked" and never fades;
   - the mark index may be secret: `SetSpriteSheetCell`;
   - role icons show for TANK/HEALER only, because everyone is DAMAGER by default on Forever.
+  - **The ready check (#112)**: Blizzard's raid icon in the middle of each player's tile
+    (`b.readyIcon`, over the name and the indicators), from `GetReadyCheckStatus`. Read at every
+    repaint (so a `/reload` during a check shows it), and at each event at once, never a frame
+    later: the end can come with the last answer. From
+    `READY_CHECK_FINISHED` on, the answers are ours, kept by GUID for `Frames.READY_STAY` 10 s,
+    and "waiting" becomes "notready". Never on pets; a secret answer shows nothing. No option.
+    Tests: `test_ready.lua`. In game: `FOREVER-PROBE.md` item 20.
 - **`Indicators.lua`** (#19): buffs and debuffs on each tile, drawn by `AuraContainer`s
   (the client picks the auras; their data never reaches Lua). Probe: `FOREVER-PROBE.md` item 10.
   - **Account-wide, per class** (`GlassRaidFramesDB.indicators[classToken].list`, owner: Alliance

@@ -699,3 +699,16 @@ for the party and raid switches, since the row is now eight headers too.
 - [ ] A party converted to a raid in combat, and a raid that falls back to a party, still list
       everyone.
 - [ ] The raid pets sit right of the last column, and follow the row as it grows in combat.
+
+### 20. The ready check icons (#112): to check in game
+
+Known: `READY_CHECK`, `READY_CHECK_CONFIRM` and `READY_CHECK_FINISHED` arrive with plain payloads, out
+of combat in town (Parse Partout, 71427; the porting guide), and Blizzard's frames read
+`GetReadyCheckStatus(unit)` on the first two. Not measured: what it returns to an addon, and
+whether it is secret inside an instance.
+
+- [ ] In town, in a party: "?" on who hasn't answered, a check or a cross on who has. When it
+      ends, the "?" become crosses, and all go after 10 seconds.
+- [ ] The same inside an instance.
+- [ ] `/reload` during a check, with nobody answering after it: the icons come back, and the "?"
+      become crosses when it times out.
