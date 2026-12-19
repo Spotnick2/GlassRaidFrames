@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.3 - 2026-12-19
+
+- Ready checks show on the frames. Each player's frame gets a large icon in the middle: a question
+  mark until they answer, then a green check or a red cross. Anyone who hasn't answered when the
+  check ends gets the cross, and the icons go after 10 seconds. A player whose answer the game
+  keeps from addons gets no icon.
+- In a raid of more than 5, each column is now one raid group, in order. Before, a group with fewer
+  than 5 players had its column filled up with players from the next group. A short group now
+  keeps its empty spots, and an empty group takes no column.
+- Frames get narrower when the raid has 5 or more groups with players in them, instead of from 21
+  players. With full groups nothing changes.
+
 ## v0.1.2 - 2026-12-15
 
 - Priests see their Prayer of Mending on whoever holds it, with the charges left, next to Renew

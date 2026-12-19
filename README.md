@@ -15,17 +15,21 @@ Glass Raid Frames) has every setting, and `/grf clickcast` opens the click-casti
 
 ## What it does
 
-**One grid that follows the group.** Your party in one row; a raid in columns of five. The grid
-follows the roster by itself, in combat too. A healer gets it centred above the action bars, a
-caster, melee or tank at the left side of the screen (`/grf layout hud|side` per role), and
-`/grf unlock` moves it. `/grf preview 10|20|40` shows how a raid of that size would sit, without
-a raid.
+**One grid that follows the group.** Up to five players in one row; in a bigger raid, a
+column for each raid group, in order. The grid follows the roster by itself, in combat too. A
+healer gets it centred above the action bars, a caster, melee or tank at the left side of the
+screen (`/grf layout hud|side` per role), and `/grf unlock` moves it. `/grf preview 10|20|40`
+shows how a raid of that size would sit, without a raid.
 
 **Each frame** shows the name, a class-coloured health bar with incoming heals, a thin power bar,
 Dead or Offline, the leader, the raid mark, tank and healer icons and up to three debuffs.
 Members out of range fade. The rim lights up under the mouse, your target's frame gets a coloured
 rim, and hovering shows the tooltip. Left-click targets, right-click opens the menu (unless you
 bind those clicks to something else).
+
+**Ready checks** show in the middle of each player's frame: a question mark until they answer, then
+a green check or a red cross. Anyone who hasn't answered when the check ends gets the cross, and
+the icons go after 10 seconds. A player whose answer the game keeps from addons gets no icon.
 
 **Pets**, if you want them (`/grf pets`, per role): in a raid, a column of their own beside the
 grid; in a party, under their owners. A pet's frame shows your own heals on it (your Renew)
