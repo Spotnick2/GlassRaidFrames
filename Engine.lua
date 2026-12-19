@@ -28,8 +28,9 @@ Engine.CHANNEL_EVENTS = {
     -- casts show up as heals there (GlassUnitFrames' rule).
     heal       = { "UNIT_HEAL_PREDICTION", "UNIT_MAXHEALTH", "UNIT_HEALTH", "UNIT_CONNECTION" },
     indicators = {},   -- group-wide events only (below)
+    ready      = {},   -- the ready check's own events (Frames.lua)
 }
-Engine.ORDER = { "name", "health", "heal", "power", "indicators", "target", "range" }
+Engine.ORDER = { "name", "health", "heal", "power", "indicators", "ready", "target", "range" }
 Engine.RANGE_INTERVAL = 0.25
 
 local painters = {}
@@ -99,6 +100,12 @@ function Engine.RepaintChannel(channel)
     end
 end
 
+-- Paints now, not on the next frame: for an answer the client may have
+-- dropped by then (the ready check's).
+function Engine.PaintNow(channel)
+    for _, frame in ipairs(frames) do paint(frame, channel) end
+end
+
 function Engine.RepaintAll()
     for _, frame in ipairs(frames) do
         if frame.unit then Engine.FullRepaint(frame) end
@@ -133,7 +140,8 @@ local function onEvent(_, event, unit)
     elseif event == "GROUP_ROSTER_UPDATE" then
         -- A token can stay on its frame but mean someone else now: that frame
         -- repaints in full (bars snap). The others only refresh what a roster
-        -- change can move (leader, assist, role, mark): no bar churn.
+        -- change can move (leader, assist, role, mark, and a ready check that
+        -- ends with the group): no bar churn.
         for _, frame in ipairs(frames) do
             if frame.unit then
                 local guid = personOf(frame.unit)
@@ -141,6 +149,7 @@ local function onEvent(_, event, unit)
                     Engine.FullRepaint(frame)
                 else
                     Engine.MarkDirty(frame, "indicators")
+                    Engine.MarkDirty(frame, "ready")
                 end
             end
         end
