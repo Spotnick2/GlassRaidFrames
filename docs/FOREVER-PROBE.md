@@ -710,3 +710,5 @@ whether it is secret inside an instance.
 - [ ] In town, in a party: "?" on who hasn't answered, a check or a cross on who has. When it
       ends, the "?" become crosses, and all go after 10 seconds.
 - [ ] The same inside an instance.
+- [ ] `/reload` during a check, with nobody answering after it: the icons come back, and the "?"
+      become crosses when it times out.

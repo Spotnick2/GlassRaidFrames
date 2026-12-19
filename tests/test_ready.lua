@@ -67,8 +67,15 @@ WoW.fire("READY_CHECK_FINISHED", true)
 WoW.step(STAY - 2)
 WoW.fire("READY_CHECK", "Karuzo", 35)
 eq(shown("party1"), WAITING, "a new check starts over")
+answers()
+WoW.fire("READY_CHECK_FINISHED", false)
 WoW.step(4)
-eq(shown("party1"), WAITING, "the old timer leaves it alone")
+eq(shown("party1"), NOT, "the first check's timer leaves the second's answers alone")
+WoW.step(STAY)
+eq(shown("party1"), nil, "its own ends them")
+answers("ready", "waiting", "waiting", "waiting")
+WoW.fire("READY_CHECK", "Karuzo", 35)
+eq(shown("party1"), WAITING, "a third check")
 
 -- The group ends during the check, with no end event: the roster clears it.
 answers()
@@ -115,4 +122,24 @@ eq(F.ReadySize(60), 27, "27 at the group layout's 60")
 eq(F.ReadySize(36), 16, "never under 16")
 
 eq(next(GRF.paintFailures), nil, "nothing failed")
+
+-- A /reload during a check nobody answers any more (Codex on #113): the
+-- client still holds the answers, and no start or confirm event comes.
+WoW.reset()
+GlassRaidFrames, GlassRaidFramesDB, GlassRaidFramesCharDB = nil, nil, nil
+for _, a in ipairs({ READY, NOT, WAITING }) do WoW.atlases[a] = true end
+party(3)
+answers("ready", "waiting", "notready", "waiting")
+GRF = loadAddon({ initialLogin = false })
+flush()
+eq(shown("player"), READY, "after a /reload, a running check shows")
+eq(shown("party1"), WAITING, "who hasn't answered")
+eq(shown("party2"), NOT, "and who said no")
+answers()
+WoW.fire("READY_CHECK_FINISHED", false)
+eq(shown("player"), READY, "it times out: the yes stays")
+eq(shown("party1"), NOT, "no answer is not ready")
+WoW.step(STAY + 1)
+eq(shown("party1"), nil, "then gone")
+eq(next(GRF.paintFailures), nil, "nothing failed after the /reload")
 done("test_ready")

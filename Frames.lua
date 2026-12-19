@@ -398,19 +398,20 @@ Engine.SetPainter("indicators", function(b, u)
     end
 end)
 
--- The ready check (#112). While it runs, the client is asked for each answer
--- (GetReadyCheckStatus, as Blizzard's frames do). Once it ends, the answers it
+-- The ready check (#112). Every repaint asks the client for the unit's answer
+-- (GetReadyCheckStatus, nil with no check), as Blizzard's frames do: a check
+-- already running after a /reload shows at once. Once it ends, the answers it
 -- gave are shown from here for READY_STAY seconds, someone who never answered
 -- as not ready. Kept by person (GUID), so a roster change in those seconds
 -- doesn't show one player's answer on another's tile. A secret answer is
 -- unknown: no icon.
-local ready = { phase = nil, answers = {}, round = 0 }   -- phase: "live", "done" or nil
+local ready = { done = false, answers = {}, round = 0 }   -- done: ended, its answers still shown
 
 Engine.SetPainter("ready", function(b, u)
     local answer
-    if ready.phase and not b.isPet then
+    if not b.isPet then
         local who = b.guid or u
-        if ready.phase == "live" then
+        if not ready.done then
             ready.answers[who] = plain(rawget(_G, "GetReadyCheckStatus"), u)
         end
         answer = ready.answers[who]
@@ -429,20 +430,17 @@ end)
 local readyEvents = CreateFrame("Frame")
 readyEvents:SetScript("OnEvent", function(_, event)
     if event == "READY_CHECK" then
-        ready.phase, ready.answers, ready.round = "live", {}, ready.round + 1
-    elseif event == "READY_CHECK_CONFIRM" then
-        -- No start seen (a /reload during the check): it is running all the same.
-        ready.phase = ready.phase or "live"
+        ready.done, ready.answers, ready.round = false, {}, ready.round + 1
     elseif event == "READY_CHECK_FINISHED" then
-        if ready.phase ~= "live" then return end
-        ready.phase = "done"
+        if ready.done then return end
+        ready.done = true
         for who, answer in pairs(ready.answers) do
             if answer == "waiting" then ready.answers[who] = "notready" end
         end
         local round = ready.round
         C_Timer.After(Frames.READY_STAY, function()
             if ready.round ~= round then return end   -- a new check started meanwhile
-            ready.phase, ready.answers = nil, {}
+            ready.done, ready.answers = false, {}
             Engine.PaintNow("ready")
         end)
     end
