@@ -4,7 +4,8 @@
 
 - Ready checks show on the frames. Each player's frame gets a large icon in the middle: a question
   mark until they answer, then a green check or a red cross. Anyone who hasn't answered when the
-  check ends gets the cross, and the icons go after 10 seconds.
+  check ends gets the cross, and the icons go after 10 seconds. A player whose answer the game
+  keeps from addons gets no icon.
 - In a raid of more than 5, each column is now one raid group, in order. Before, a group with fewer
   than 5 players had its column filled up with players from the next group. A short group now
   keeps its empty spots, and an empty group takes no column.

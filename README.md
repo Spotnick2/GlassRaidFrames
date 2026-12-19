@@ -29,7 +29,7 @@ bind those clicks to something else).
 
 **Ready checks** show in the middle of each player's frame: a question mark until they answer, then
 a green check or a red cross. Anyone who hasn't answered when the check ends gets the cross, and
-the icons go after 10 seconds.
+the icons go after 10 seconds. A player whose answer the game keeps from addons gets no icon.
 
 **Pets**, if you want them (`/grf pets`, per role): in a raid, a column of their own beside the
 grid; in a party, under their owners. A pet's frame shows your own heals on it (your Renew)

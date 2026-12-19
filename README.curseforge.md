@@ -10,8 +10,8 @@ Install it and `/reload`: your party is in glass, and Blizzard's party and raid 
 
 ## New in v0.1.3
 
-- **Ready checks on the frames:** a big green check, red cross or question mark on every player, so
-  you see at a glance who you're waiting for.
+- **Ready checks on the frames:** a big green check, red cross or question mark on each player
+  whose answer the game shares with addons, so you see at a glance who you're waiting for.
 - **One column per raid group:** a group that isn't full keeps its own column, so everyone is where
   you expect them.
 
@@ -40,7 +40,8 @@ it without a raid.
 - Health with incoming heals, power, debuffs, the raid mark and the leader.
 - Your own Renew, Power Word: Shield and Prayer of Mending, or Rejuvenation and Regrowth.
 - The big buffs from others, such as Blessing of Protection, Power Infusion and Innervate.
-- Who's ready, who isn't and who hasn't answered, during a ready check.
+- Who's ready, who isn't and who hasn't answered, during a ready check, when the game shares the
+  answers.
 - Players out of range fade, and your target's frame lights up.
 - Add your own indicators for other spells, with a live preview.
 
