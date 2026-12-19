@@ -8,13 +8,12 @@ other Glass addons, and they keep to what a healer uses: a streamlined take on C
 
 Install it and `/reload`: your party is in glass, and Blizzard's party and raid frames step aside.
 
-## New in v0.1.2
+## New in v0.1.3
 
-- **Prayer of Mending:** priests see theirs on whoever holds it, with the charges left, as it
-  jumps from player to player. Updating on a priest? The changelog says how to add it.
-- **No more forgotten roles:** if you picked a role by hand and respec to another one, chat tells
-  you.
-- **Korean and Chinese clients** get fonts that have their characters.
+- **Ready checks on the frames:** a big green check, red cross or question mark on every player, so
+  you see at a glance who you're waiting for.
+- **One column per raid group:** a group that isn't full keeps its own column, so everyone is where
+  you expect them.
 
 ## Heal with the key you press
 
@@ -31,16 +30,17 @@ Bind a spell to a mouse button or a key, point at a frame, and cast. No targetin
 
 ## One grid that follows your group
 
-Five in a row for a party, columns of five for a raid. People join, leave and change groups, in
-combat too, and the grid keeps up. Healers get it centred above their action bars, everyone else
-at the side of the screen, and you can move it. Want to see how 40 people would fit? Preview it
-without a raid.
+A party in one row, a column for each group in a bigger raid. People join, leave and change groups,
+in combat too, and the grid keeps up. Healers get it centred above their action bars, everyone
+else at the side of the screen, and you can move it. Want to see how 40 people would fit? Preview
+it without a raid.
 
 ## What you need to see, on every frame
 
 - Health with incoming heals, power, debuffs, the raid mark and the leader.
 - Your own Renew, Power Word: Shield and Prayer of Mending, or Rejuvenation and Regrowth.
 - The big buffs from others, such as Blessing of Protection, Power Infusion and Innervate.
+- Who's ready, who isn't and who hasn't answered, during a ready check.
 - Players out of range fade, and your target's frame lights up.
 - Add your own indicators for other spells, with a live preview.
 
