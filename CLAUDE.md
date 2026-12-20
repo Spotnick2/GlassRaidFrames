@@ -182,6 +182,10 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
      without a talent event, so this beats guessing;
   4. a class default.
 
+  **Read again after a swap (#116)**: on a dual spec swap (two trait configs, one per spec group)
+  the reads made on its events kept the old role, and a later one was right. So `Role.Watch` calls
+  back on the event and again `Role.RECHECK` (1 and 4 s) after the last one.
+
   Settling at login is quiet. Chat says "role: … (talents)" only on a respec (talents changing a
   talent-given role). **Under a pick (#106)** the talents don't choose, but a respec they
   disagree with says so once ("role: healer (picked), your talents say caster. /grf role auto

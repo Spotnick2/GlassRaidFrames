@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Swapping between your two specs changes your role right after the swap. Before, the frames could
+  keep the old spec's place and key bindings, so a healer's keys didn't cast on the player under
+  the mouse, until `/grf role auto` or a `/reload`.
+
 ## v0.1.3 - 2026-12-19
 
 - Ready checks show on the frames. Each player's frame gets a large icon in the middle: a question

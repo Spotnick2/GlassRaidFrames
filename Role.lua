@@ -168,12 +168,24 @@ Role.EVENTS = { "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_G
 -- Watch the events that can change the talent answer (measured: PLAYER_TALENT_UPDATE
 -- fires at login and on /reload; the others are the dump's talent/config
 -- events) and call onChange() on any of them; the caller re-evaluates.
+-- And again Role.RECHECK seconds after the last of them: on a dual spec swap
+-- the reads made on its events kept the old role, while the same read later
+-- was right (#116, measured on 71542; how long it takes to settle isn't).
 -- `register(frame, events)` is the caller's reporting registrar (GlassRaidFrames:
 -- API.RegisterEvents); without one, failures are kept in Role.failures.
 Role.failures = {}
+Role.RECHECK = { 1, 4 }
 function Role.Watch(onChange, register)
     local f = CreateFrame("Frame")
-    f:SetScript("OnEvent", function() onChange() end)
+    local last = 0   -- only the newest event's re-checks run
+    f:SetScript("OnEvent", function()
+        last = last + 1
+        local mine = last
+        for _, delay in ipairs(Role.RECHECK) do
+            C_Timer.After(delay, function() if mine == last then onChange() end end)
+        end
+        onChange()
+    end)
     if register then
         register(f, Role.EVENTS)
     else

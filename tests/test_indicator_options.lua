@@ -50,6 +50,7 @@ eq(slots(p1, "myheals").s1.filter, "HELPFUL|PLAYER", "back on")
 click(ui.anchors[7])   -- bottom-left
 eq(find("myheals").anchor, "BOTTOMLEFT", "the anchor grid moves it")
 check(ui.anchors[7].lit._shown and not ui.anchors[3].lit._shown, "the grid lights the new corner")
+WoW.advance(5)   -- the login's role re-checks are done (#116)
 ui.size:SetValue(15)
 ui.size:SetValue(16)
 eq(find("myheals").size, 16, "the size slider saves at once")
