@@ -294,6 +294,13 @@ light up still needs a look (or a screenshot)**. Everything lands in `RaidProbeD
     9080-10880 Retribution. The order is the tab order, and there is no off-canvas node. The
     layout is shared across classes, so clustering by posX gaps holds.
   - Still to confirm once points are spent: ranks show up in `currentRank` in the right cluster.
+- **Dual spec is two trait configs (71542, 2026-12-20, level 60 priest, #116).** Group 1 was
+  config 813065 (17/34/0) and group 2 config 11057969 (14/3/34). Settled after a swap,
+  `GetActiveConfigID()` gives the active group's config, and nothing is staged.
+  - **The reads made on the swap's own events kept the old role** (v0.1.3, `auto`): CASTER stayed
+    after Shadow to group 1, and `/grf role auto` later, the same read, gave HEALER.
+  - Not measured: what those early reads gave (the old config, or no answer), and how long the
+    client takes to settle. `Role.Watch` reads again 1 and 4 s after the last event.
 - **`EventRegistry` is usable** (`TriggerEvent` and `RegisterCallback` exist), so the
   GlassUnitFrames integration route (#7) is open.
 
