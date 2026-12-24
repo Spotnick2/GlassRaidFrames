@@ -668,7 +668,7 @@ for 18.4. Each names the fix it decides.
       (does an `AuraContainer` child protect its parent?), of the party-pet holder, the layout
       box (`GlassRaidFramesLayoutBox`) and the key owner. Decides whether the glide may ever
       run into a lockdown.
-- [ ] **18.3 Identity secrecy at 40, in combat.** (Partly, a raid of 38, 2026-12-22, below: the per-API lines and the token move are still to read.) Each `UnitName` return separately (player, a
+- [ ] **18.3 Identity secrecy at 40, in combat.** (Partly: a raid of 38 on 2026-12-22, and the per-API lines in a raid of 19 on 2026-12-23, below. Still to see: the per-API lines at 40, and a token moving to another person in combat.) Each `UnitName` return separately (player, a
       member, the target), `GetUnitName`, `UnitClass`, `UnitGUID`, roles, leader, `UnitIsUnit`,
       `UnitExists`, `IsInRaid` (item 5 was a raid of 2). The first return handed raw to
       `SetText` renders, and both returns through `SetFormattedText("%s%s%s", first, sep,
@@ -676,7 +676,7 @@ for 18.4. Each names the fix it decides.
       another person replaces the old name (F1).
       Also the value of `Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR`
       (the fix falls back to a space).
-- [ ] **18.4 A raid night.** (Partly: the counts and the record, 2026-12-22, below.) `/grf failures` afterwards (the blocked-action record, F4), fps with
+- [ ] **18.4 A raid night.** (Partly: the counts, the record and the frame rate, 2026-12-22 and 2026-12-23, below. Still to measure: what one `UpdateAllAuras` on a same-token reflow costs, which #119 would remove.) `/grf failures` afterwards (the blocked-action record, F4), fps with
       roster churn, and a dev counter of `childUnitChanged` calls per `GROUP_ROSTER_UPDATE` and
       the cost of `UpdateAllAuras` on a same-token reflow (F6/F7, deferred until this).
 - [ ] **18.5 Hide while hovered.** Does `OnLeave` fire when a hovered tile hides? The rim and
@@ -706,6 +706,8 @@ for the party and raid switches, since the row is now eight headers too.
 - [ ] A party converted to a raid in combat, and a raid that falls back to a party, still list
       everyone.
 - [ ] The raid pets sit right of the last column, and follow the row as it grows in combat.
+      (Partly, 2026-12-23, below: right of the last column, out of combat and in combat. The
+      row never grew in combat.)
 
 ### 20. The ready check icons (#112): to check in game
 
@@ -716,7 +718,8 @@ whether it is secret inside an instance.
 
 - [ ] In town, in a party: "?" on who hasn't answered, a check or a cross on who has. When it
       ends, the "?" become crosses, and all go after 10 seconds.
-- [ ] The same inside an instance. (Partly, a raid of 38, 2026-12-22, below: nobody was still waiting at the end.)
+- [x] The same inside an instance. (A raid of 38 on 2026-12-22, and 17 checks in a raid of 19 on
+      2026-12-23, where a "?" still up at the end became a cross, below.)
 - [ ] `/reload` during a check, with nobody answering after it: the icons come back, and the "?"
       become crosses when it times out.
 
@@ -755,3 +758,44 @@ procedure collects them, and the log keeps 8000 lines. What follows comes from t
   was in the lost log; the screenshots show 102 fps in a pull and 156-166 out of combat.
   Nothing was blocked (`GRF.blocked` empty), no painter failed, and Bugsy recorded no error from
   Glass Raid Frames or RaidProbe.
+
+### A second raid night (1.60.1.71619, 2026-12-23, a raid instance, raid of 19-20, probe sessions 201-204)
+
+The same recorder, with the cast lines and the log's cap fixed: the whole night fit (about 1,300
+lines, no line dropped). The owner played a caster (the side layout, pets off) for three sessions,
+then switched to healer (the HUD layout) with the raid pets on, two of them shown. 22 fights,
+17 ready checks, 13 screenshots.
+
+- **Item 19, the columns.** **14 of 14 passed**, from 15 members in the open world to 20 in the
+  instance, under both layouts. **The raid pets** sat in their own column right of the last group,
+  out of combat and in combat (screenshots), with no ready icon on them. The row never grew in
+  combat and nobody moved to an empty group in combat, so those two are still to see.
+- **Item 20, the ready check, inside an instance: done.** 17 checks, all started out of combat,
+  `GetReadyCheckStatus` plain every time (secret 0, threw 0), and the tiles' icons matched the
+  answers at every read. Three things the town check couldn't show:
+  - **A "?" still up at the end became a cross.** One member hadn't answered when the check
+    ended: that tile's `PendingMark` turned into `DeclineMark` at `READY_CHECK_FINISHED`, the
+    others kept their check (the screenshot shows the cross on the tile that had the "?").
+  - **The end can come with the last answer**, as #112 assumed: at the last
+    `READY_CHECK_CONFIRM` of some checks `GetReadyCheckStatus` already returned nil for all 19,
+    and the tiles still showed every answer. In others a `READY_CHECK_CONFIRM` arrived after
+    `READY_CHECK_FINISHED`, and changed nothing.
+  - **A check that ended in combat** (the pull started before it timed out): the icons stayed,
+    and were gone 11 s after the end, in combat. Every other check: gone 11 s after the end.
+- **18.3, identity in combat, the per-API lines.** Read 3 s into the first pull of three
+  sessions (19 members, then 19, then 21 tiles with two pets). For **every member**, the player
+  included, `UnitName`'s two returns, `GetUnitName`, `UnitClass`, `UnitGUID`, the role, the
+  leader flag, `UnitIsUnit` and `UnitExists` read **plain**. In two sessions the one unit with a
+  secret `UnitName` was **the target, not a raid member** (the third had no target, and no secret
+  name): its name, class, GUID, role and leader were secret, and its second `UnitName` return nil.
+  `Frames.SetName` took that pair without an error. No tile had secret text. **The surname
+  separator is a space** (`CHARACTERNAME_SURNAME_SEPARATOR`, one character, code 32), the value
+  the fix falls back to. So the "1 secret name" of the raid of 38 was most likely its target too,
+  which its summary didn't record. A token moving to another person in combat never happened.
+- **18.4, the frame rate and the counts.** After each of the 22 fights: **128-171 fps**, but one
+  at 30. Two seconds after each roster change: 96-168 fps, plus one at 30 and one at 40. The
+  30s look like the client's cap for a window in the background, not measured. 113 roster
+  updates set a child's unit **6,090** times; **5,961 (98%) set the same token again**, and every
+  one rebound the aura containers, plus 90 rebinds outside any roster update (two steps of 45).
+  Nothing was blocked after any fight or at logout, no painter failed, and Bugsy recorded no
+  error from Glass Raid Frames or RaidProbe.
