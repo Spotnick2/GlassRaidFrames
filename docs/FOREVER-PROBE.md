@@ -731,16 +731,19 @@ off). The log lost the session: the probe also logged every spell the owner cast
 lines against a cap of 3000. That is fixed: no cast lines in a raid of more than 5 unless a key
 procedure collects them, and the log keeps 8000 lines. What follows comes from the saved summary and 4 screenshots.
 
-- **Item 19, the columns.** Checked after every roster change that moved someone, out of combat,
-  and after each fight: **91 of 91 passed** (and 9 of 9 in the session before). The night began
+- **Item 19, the columns.** Checked after every roster change that moved someone, out of combat:
+  **91 of 91 passed** (and 9 of 9 in the session before). The recorder meant to check after each
+  fight too, but skipped a fight whose roster hadn't moved, which was every fight (Codex on #120;
+  fixed since). The night began
   as a raid of 13 in the open world, every group short and one member offline. Each column held exactly its
   raid group, in order, one step apart, every tile on screen and over no other. Nobody moved to
   an empty group in combat, so that box, the party-raid switches and the raid pets are still to
   see.
 - **Item 20, the ready check, inside an instance.** 30 reads during one check, out of combat:
   `GetReadyCheckStatus` answered **plain** for all 38 (secret 0, threw 0), and the tiles showed
-  one icon per member, matching the answers (`UI-LFG-PendingMark-Raid` while waiting,
-  `ReadyMark` once ready, `DeclineMark` for the one who declined). At the end every tile showed
+  one icon per member, as many of each as there were answers (`UI-LFG-PendingMark-Raid` while
+  waiting, `ReadyMark` once ready, `DeclineMark` for the one who declined). The recorder
+  compared counts only; the screenshots show each tile's own icon. At the end every tile showed
   its answer; nobody was still waiting, so no "?" had to turn into a cross. 17 s after the end
   the icons were gone. On a tile faded for range the icon fades with it (it is on the body).
 - **18.1, the lockdown's order. Answered: off in both.** `InCombatLockdown()` read **false
@@ -767,19 +770,26 @@ then switched to healer (the HUD layout) with the raid pets on, two of them show
 17 ready checks, 13 screenshots.
 
 - **Item 19, the columns.** **14 of 14 passed**, from 15 members in the open world to 20 in the
-  instance, under both layouts. **The raid pets** sat in their own column right of the last group,
+  instance, under both layouts. As on the first night, only after roster changes and loading
+  screens, never after a fight. **The raid pets** sat in their own column right of the last group,
   out of combat and in combat (screenshots), with no ready icon on them. The row never grew in
   combat and nobody moved to an empty group in combat, so those two are still to see.
 - **Item 20, the ready check, inside an instance: done.** 17 checks, all started out of combat,
-  `GetReadyCheckStatus` plain every time (secret 0, threw 0), and the tiles' icons matched the
-  answers at every read. Three things the town check couldn't show:
+  `GetReadyCheckStatus` plain every time (secret 0, threw 0), and at every read the tiles showed
+  as many of each icon as there were answers. That is counts, not tile by tile (Codex on #120:
+  two tiles with swapped icons would pass); the screenshots of two checks show each tile's own
+  icon right. The recorder now compares each tile with its player's answer. Three things the town
+  check couldn't show:
   - **A "?" still up at the end became a cross.** One member hadn't answered when the check
-    ended: that tile's `PendingMark` turned into `DeclineMark` at `READY_CHECK_FINISHED`, the
-    others kept their check (the screenshot shows the cross on the tile that had the "?").
-  - **The end can come with the last answer**, as #112 assumed: at the last
-    `READY_CHECK_CONFIRM` of some checks `GetReadyCheckStatus` already returned nil for all 19,
-    and the tiles still showed every answer. In others a `READY_CHECK_CONFIRM` arrived after
-    `READY_CHECK_FINISHED`, and changed nothing.
+    timed out: at `READY_CHECK_FINISHED` the counts went from one `PendingMark` to one
+    `DeclineMark`, and the screenshots show the "?" and then the cross on that member's tile,
+    the others keeping their check.
+  - **The tiles kept every answer after the client stopped giving them.** Each read came 0.2 s
+    after its event. After the last answer of some checks that read found
+    `GetReadyCheckStatus` nil for all 19, and every tile still showing its answer. That read may
+    have come after the end, so whether the end arrives with the last answer, as #112 assumed,
+    isn't shown; the recorder now also reads the answers in the event itself. In other checks
+    a `READY_CHECK_CONFIRM` arrived after `READY_CHECK_FINISHED`, and changed nothing.
   - **A check that ended in combat** (the pull started before it timed out): the icons stayed,
     and were gone 11 s after the end, in combat. Every other check: gone 11 s after the end.
 - **18.3, identity in combat, the per-API lines.** Read 3 s into the first pull of three

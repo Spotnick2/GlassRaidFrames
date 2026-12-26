@@ -32,9 +32,9 @@ local function api(name) local f = rawget(_G, name) return type(f) == "function"
 local LP = NS._layout or {}
 local AU = NS._test and NS._test.audit or {}
 
-local MAX_SHOTS, MAX_READY, MAX_REASONS = 8, 30, 8
+local MAX_SHOTS, MAX_READY, MAX_REASONS = 8, 80, 8   -- 17 ready checks, 3 to 4 lines each (the second night)
 
-local N = { on = true, shots = 0, sig = nil, dirty = false, timer = false, joinedFight = false, newSeen = {},
+local N = { on = true, shots = 0, sig = nil, dirty = false, timer = false, newSeen = {},
     identity = false, shotKinds = {} }
 
 local function members() local f = api("GetNumGroupMembers") return f and (f() or 0) or 0 end
@@ -93,7 +93,7 @@ local function layoutOn() local G = addon() return G ~= nil and G.layoutOn == tr
 
 --------------------------------------------------------------------------------
 -- #110: the columns out of combat, after each roster change that moved anyone
--- (or after a fight in which a group filled), and a group filled in combat.
+-- and after every fight, and a group filled in combat.
 --------------------------------------------------------------------------------
 
 local function columns(force)
@@ -120,7 +120,6 @@ local function joined()
         if not before[k] and not N.newSeen[k] then N.newSeen[k] = true; new[#new + 1] = k end
     end
     if #new == 0 then return end
-    N.joinedFight = true
     local ok, why = LP.groupsCheck({ combat = true, joined = true })()
     say(string.format("joined in combat: group %s: %s%s", table.concat(new, ","), ok and "PASS" or "FAIL",
         ok and "" or (": " .. tostring(why))))
@@ -164,67 +163,145 @@ local function units()
     return list
 end
 
-local function readyReport(what)
-    if not N.on then return end
-    local inside, kind = instance()
+local READY_ATLAS = { ready = "UI-LFG-ReadyMark-Raid", notready = "UI-LFG-DeclineMark-Raid",
+    waiting = "UI-LFG-PendingMark-Raid" }   -- Frames.READY_ATLAS, kept apart so the probe checks it
+
+-- The round: its number, and the last plain answer seen per person (GUID),
+-- the expectation for each tile once the client stops answering at the end.
+local R = { round = 0, ended = false, last = {} }
+
+local function guidOf(u)
+    local ok, g = pcall(UnitGUID, u)
+    return ok and not secret(g) and g or nil
+end
+
+-- Every unit's answer now: the counts, and the plain answers kept by GUID.
+local function readAnswers(list)
     local status = api("GetReadyCheckStatus")
     local answers, secrets, threw = {}, 0, 0
-    local list = units()
     for _, u in ipairs(list) do
         local ok, v = pcall(status or error, u)
         if not ok then threw = threw + 1
         elseif secret(v) then secrets = secrets + 1
-        else local k = tostring(v); answers[k] = (answers[k] or 0) + 1 end
+        else
+            local k = tostring(v); answers[k] = (answers[k] or 0) + 1
+            local g = v ~= nil and guidOf(u)
+            if g then R.last[g] = v end
+        end
     end
-    local icons, atlases = 0, {}
+    return answers, secrets, threw, status ~= nil
+end
+
+local function list2text(t)
+    local out = {}
+    for k, n in pairs(t) do out[#out + 1] = k .. "=" .. n end
+    table.sort(out)
+    return #out > 0 and table.concat(out, " ") or "none"
+end
+
+-- What a player's tile should show: the client's answer while it gives one;
+-- after the end the last answer seen, "waiting" as not ready; nothing once
+-- the icons' time is up. false: unknown (a secret answer).
+local function expected(u, none)
+    if none then return nil end
+    local ok, v = pcall(api("GetReadyCheckStatus") or error, u)
+    if not ok or secret(v) then return false end
+    if v == nil and R.ended then
+        local g = guidOf(u)
+        v = g and R.last[g]
+        if v == "waiting" then v = "notready" end
+    end
+    return v and READY_ATLAS[v]
+end
+
+-- Keeps a line in the session's summary. An answer replaces the one before
+-- it (38 answers filled the saved lines before the end was read, the first
+-- night), and goes in only with room left for the end after it; once full,
+-- lines are counted, not lost unseen.
+local function keep(what, line)
+    local r = rec()
+    if not r then return end
+    if what == "answer" then r.readyLast = line return end
+    if r.readyLast then
+        if #r.ready <= MAX_READY - 2 then r.ready[#r.ready + 1] = r.readyLast
+        else r.readyDropped = (r.readyDropped or 0) + 1 end
+        r.readyLast = nil
+    end
+    if #r.ready < MAX_READY then r.ready[#r.ready + 1] = line
+    else r.readyDropped = (r.readyDropped or 0) + 1 end
+end
+
+-- opts.atEvent: the answers read in the event's own handler; opts.none: no
+-- icon expected; opts.round: skip if a new check started meanwhile.
+local function readyReport(what, opts)
+    opts = opts or {}
+    if not N.on then return end
+    if opts.round and opts.round ~= R.round then
+        say("ready " .. what .. ": skipped, a new check started")
+        return
+    end
+    local inside, kind = instance()
+    local list = units()
+    local answers, secrets, threw, hasStatus = readAnswers(list)
+    -- Each player's tile against that player's answer, not only the counts.
+    local icons, atlases, wrong, wrongs = 0, {}, 0, {}
     local G = addon()
     local okC, children = pcall(function() return G.Header.AllChildren() end)
     for _, c in ipairs(okC and children or {}) do
         local i = c.readyIcon
-        if i and c:IsVisible() and i:IsShown() then
-            icons = icons + 1
-            local okA, a = pcall(i.GetAtlas, i)
-            local k = okA and tostring(a) or "?"
-            atlases[k] = (atlases[k] or 0) + 1
+        if i and c:IsVisible() then
+            local shown
+            if i:IsShown() then
+                icons = icons + 1
+                local okA, a = pcall(i.GetAtlas, i)
+                shown = okA and tostring(a) or "?"
+                atlases[shown] = (atlases[shown] or 0) + 1
+            end
+            local okU, u = pcall(c.GetAttribute, c, "unit")
+            if okU and type(u) == "string" and not c.isPet then
+                local want = expected(u, opts.none)
+                if want ~= false and want ~= shown then
+                    wrong = wrong + 1
+                    if #wrongs < 3 then wrongs[#wrongs + 1] = u .. " " .. tostring(shown) .. " not " .. tostring(want) end
+                end
+            end
         end
     end
-    local function list2text(t)
-        local out = {}
-        for k, n in pairs(t) do out[#out + 1] = k .. "=" .. n end
-        table.sort(out)
-        return #out > 0 and table.concat(out, " ") or "none"
-    end
-    local line = string.format("ready %s: instance=%s (%s) combat=%s units=%d | answers %s | secret=%d threw=%d%s | "
-        .. "tile icons shown=%d (%s)", what, show(inside), kind, show(InCombatLockdown()), #list, list2text(answers),
-        secrets, threw, status and "" or " (no GetReadyCheckStatus)", icons, list2text(atlases))
+    local line = string.format("ready %s: instance=%s (%s) combat=%s units=%d | answers %s%s | secret=%d threw=%d%s | "
+        .. "tile icons shown=%d (%s) | per tile: %s", what, show(inside), kind, show(InCombatLockdown()), #list,
+        list2text(answers), opts.atEvent and (" (at the event: " .. opts.atEvent .. ")") or "", secrets, threw,
+        hasStatus and "" or " (no GetReadyCheckStatus)", icons, list2text(atlases),
+        wrong == 0 and "all match" or (wrong .. " wrong: " .. table.concat(wrongs, ", ")))
     say(line)
-    -- Each answer replaces the last one: 38 answers filled the 30 saved lines
-    -- before the end was read (the first raid night).
-    local r = rec()
-    if r and what == "answer" then r.readyLast = line
-    elseif r and #r.ready < MAX_READY then
-        if r.readyLast then r.ready[#r.ready + 1] = r.readyLast; r.readyLast = nil end
-        if #r.ready < MAX_READY then r.ready[#r.ready + 1] = line end
-    end
+    keep(what, line)
 end
 
 local function readyEvent(event)
     local inside = instance()
     local where = inside and "in an instance" or "outside"
     if event == "READY_CHECK" then
+        R.round, R.ended, R.last = R.round + 1, false, {}
         C_Timer.After(0.2, function() pcall(readyReport, "started") end)
         C_Timer.After(3, function()
             if N.on then shot("ready " .. where, "ready check waiting, " .. where) end
         end)
-    elseif event == "READY_CHECK_CONFIRM" then
-        C_Timer.After(0.2, function() pcall(readyReport, "answer") end)
-    elseif event == "READY_CHECK_FINISHED" then
-        C_Timer.After(0.2, function() pcall(readyReport, "finished") end)
-        C_Timer.After(1, function()
-            if N.on then shot("ready end " .. where, "ready check ended, " .. where) end
-        end)
-        -- Glass Raid Frames keeps the icons READY_STAY (10) s, then clears them.
-        C_Timer.After(11, function() pcall(readyReport, "11 s after the end (no icon expected)") end)
+    elseif event == "READY_CHECK_CONFIRM" or event == "READY_CHECK_FINISHED" then
+        -- What the client answers in the event itself: 0.2 s later the check
+        -- may have ended.
+        local atEvent = list2text((readAnswers(units())))
+        if event == "READY_CHECK_FINISHED" then R.ended = true end
+        local what = event == "READY_CHECK_CONFIRM" and "answer" or "finished"
+        C_Timer.After(0.2, function() pcall(readyReport, what, { atEvent = atEvent }) end)
+        if what == "finished" then
+            C_Timer.After(1, function()
+                if N.on then shot("ready end " .. where, "ready check ended, " .. where) end
+            end)
+            -- Glass Raid Frames keeps the icons READY_STAY (10) s, then clears them.
+            local round = R.round
+            C_Timer.After(11, function()
+                pcall(readyReport, "11 s after the end (no icon expected)", { none = true, round = round })
+            end)
+        end
     end
 end
 
@@ -296,14 +373,14 @@ ev:SetScript("OnEvent", function(_, event)
         pcall(reflowsOn)
         soon(InCombatLockdown() and 0.5 or 2)
     elseif event == "PLAYER_REGEN_DISABLED" then
-        N.joinedFight, N.newSeen = false, {}
+        N.newSeen = {}
         pcall(identityOnce)
     elseif event == "PLAYER_REGEN_ENABLED" then
-        -- After Glass Raid Frames' queue has arranged the groups again.
-        local force = N.joinedFight
+        -- After Glass Raid Frames' queue has arranged the groups again: after
+        -- every fight, the roster moved or not.
         C_Timer.After(2, function()
             pcall(afterFight)
-            local ok, err = pcall(columns, force)
+            local ok, err = pcall(columns, true)
             if not ok then say("columns: probe error " .. tostring(err)) end
         end)
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -321,12 +398,13 @@ Probe:Command("night", function(args)
     if args == "on" then N.on = true say("on") return end
     local r = rec() or {}
     local c, j = r.columns or { runs = 0, pass = 0, fails = {} }, r.joins or { runs = 0, pass = 0, fails = {} }
-    say(string.format("%s: columns %d/%d passed, joined in combat %d/%d, ready check lines %d, identity %s, shots %d",
-        N.on and "on" or "off", c.pass, c.runs, j.pass, j.runs, #(r.ready or {}), r.identity and "read" or "not yet", N.shots))
+    say(string.format("%s: columns %d/%d passed, joined in combat %d/%d, ready check lines %d%s, identity %s, shots %d",
+        N.on and "on" or "off", c.pass, c.runs, j.pass, j.runs, #(r.ready or {}),
+        r.readyDropped and (" (" .. r.readyDropped .. " not saved: full)") or "", r.identity and "read" or "not yet", N.shots))
     for _, why in ipairs(c.fails) do say("  columns FAIL: " .. why) end
     for _, why in ipairs(j.fails) do say("  joined FAIL: " .. why) end
 end, "a raid night, recorded on its own: the summary; 'off' stops it for the session")
 
 -- Seam for tests/test_probe.lua.
-NS._night = { N = N, ev = ev, columns = columns, joined = joined, flush = flush, readyReport = readyReport,
-    finish = finish, rec = rec }
+NS._night = { N = N, R = R, ev = ev, columns = columns, joined = joined, flush = flush, readyReport = readyReport,
+    finish = finish, rec = rec, MAX_READY = MAX_READY }
