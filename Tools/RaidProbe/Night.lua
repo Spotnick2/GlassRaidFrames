@@ -182,7 +182,10 @@ local function readAnswers(list)
     for _, u in ipairs(list) do
         local ok, v = pcall(status or error, u)
         if not ok then threw = threw + 1
-        elseif secret(v) then secrets = secrets + 1
+        elseif secret(v) then
+            secrets = secrets + 1
+            local g = guidOf(u)
+            if g then R.last[g] = nil end   -- Glass Raid Frames keeps no answer for it either
         else
             local k = tostring(v); answers[k] = (answers[k] or 0) + 1
             local g = v ~= nil and guidOf(u)
@@ -201,11 +204,16 @@ end
 
 -- What a player's tile should show: the client's answer while it gives one;
 -- after the end the last answer seen, "waiting" as not ready; nothing once
--- the icons' time is up. false: unknown (a secret answer).
+-- the icons' time is up. A secret answer during the check: nothing (#112).
+-- false: unknown (the read threw).
 local function expected(u, none)
     if none then return nil end
     local ok, v = pcall(api("GetReadyCheckStatus") or error, u)
-    if not ok or secret(v) then return false end
+    if not ok then return false end
+    if secret(v) then
+        if not R.ended then return nil end
+        v = nil   -- after the end the tile shows what was kept
+    end
     if v == nil and R.ended then
         local g = guidOf(u)
         v = g and R.last[g]
@@ -216,28 +224,38 @@ end
 
 -- Keeps a line in the session's summary. An answer replaces the one before
 -- it (38 answers filled the saved lines before the end was read, the first
--- night), and goes in only with room left for the end after it; once full,
--- lines are counted, not lost unseen.
-local function keep(what, line)
+-- night). Room is kept at the end for a check's finish and its cleanup
+-- sample after it: a line goes in only with that many slots left after it
+-- (RESERVE, 2 for any other line). Once full, lines are counted, not lost unseen.
+local RESERVE = { cleanup = 0, finished = 1 }
+
+local function keep(kind, line)
     local r = rec()
     if not r then return end
-    if what == "answer" then r.readyLast = line return end
-    if r.readyLast then
-        if #r.ready <= MAX_READY - 2 then r.ready[#r.ready + 1] = r.readyLast
+    if kind == "answer" then r.readyLast = line return end
+    local function add(l, reserve)
+        if #r.ready < MAX_READY - reserve then r.ready[#r.ready + 1] = l
         else r.readyDropped = (r.readyDropped or 0) + 1 end
-        r.readyLast = nil
     end
-    if #r.ready < MAX_READY then r.ready[#r.ready + 1] = line
-    else r.readyDropped = (r.readyDropped or 0) + 1 end
+    if r.readyLast then add(r.readyLast, 2); r.readyLast = nil end
+    add(line, RESERVE[kind] or 2)
 end
 
 -- opts.atEvent: the answers read in the event's own handler; opts.none: no
--- icon expected; opts.round: skip if a new check started meanwhile.
+-- icon expected; opts.round: the check it belongs to. If a new one started
+-- meanwhile, the tiles show the new one: only what was read at the event is kept.
 local function readyReport(what, opts)
     opts = opts or {}
     if not N.on then return end
+    local slot = what == "answer" and "answer" or what == "finished" and "finished" or opts.none and "cleanup" or "line"
     if opts.round and opts.round ~= R.round then
-        say("ready " .. what .. ": skipped, a new check started")
+        if opts.atEvent then
+            local line = "ready " .. what .. ": a new check started before the sample | at the event: " .. opts.atEvent
+            say(line)
+            keep(slot, line)
+        else
+            say("ready " .. what .. ": skipped, a new check started")
+        end
         return
     end
     local inside, kind = instance()
@@ -273,15 +291,16 @@ local function readyReport(what, opts)
         hasStatus and "" or " (no GetReadyCheckStatus)", icons, list2text(atlases),
         wrong == 0 and "all match" or (wrong .. " wrong: " .. table.concat(wrongs, ", ")))
     say(line)
-    keep(what, line)
+    keep(slot, line)
 end
 
-local function readyEvent(event)
+local function readyEvent(event, preempted)
     local inside = instance()
     local where = inside and "in an instance" or "outside"
     if event == "READY_CHECK" then
         R.round, R.ended, R.last = R.round + 1, false, {}
-        C_Timer.After(0.2, function() pcall(readyReport, "started") end)
+        local round = R.round
+        C_Timer.After(0.2, function() pcall(readyReport, "started", { round = round }) end)
         C_Timer.After(3, function()
             if N.on then shot("ready " .. where, "ready check waiting, " .. where) end
         end)
@@ -289,15 +308,18 @@ local function readyEvent(event)
         -- What the client answers in the event itself: 0.2 s later the check
         -- may have ended.
         local atEvent = list2text((readAnswers(units())))
-        if event == "READY_CHECK_FINISHED" then R.ended = true end
         local what = event == "READY_CHECK_CONFIRM" and "answer" or "finished"
-        C_Timer.After(0.2, function() pcall(readyReport, what, { atEvent = atEvent }) end)
+        if what == "finished" then
+            R.ended = true
+            atEvent = atEvent .. ", preempted=" .. show(preempted)   -- a new check replaced it
+        end
+        local round = R.round
+        C_Timer.After(0.2, function() pcall(readyReport, what, { atEvent = atEvent, round = round }) end)
         if what == "finished" then
             C_Timer.After(1, function()
                 if N.on then shot("ready end " .. where, "ready check ended, " .. where) end
             end)
             -- Glass Raid Frames keeps the icons READY_STAY (10) s, then clears them.
-            local round = R.round
             C_Timer.After(11, function()
                 pcall(readyReport, "11 s after the end (no icon expected)", { none = true, round = round })
             end)
@@ -366,7 +388,7 @@ end
 --------------------------------------------------------------------------------
 
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, event)
+ev:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_LOGOUT" then pcall(finish) return end
     if not N.on then return end
     if event == "GROUP_ROSTER_UPDATE" then
@@ -386,7 +408,7 @@ ev:SetScript("OnEvent", function(_, event)
     elseif event == "PLAYER_ENTERING_WORLD" then
         C_Timer.After(5, function() pcall(reflowsOn); pcall(columns, false) end)
     else
-        pcall(readyEvent, event)
+        pcall(readyEvent, event, ...)
     end
 end)
 Probe:RegisterEvents(ev, { "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",

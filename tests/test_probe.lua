@@ -923,8 +923,13 @@ readyTile:SetAttribute("unit", "raid2")
 readyTile.readyIcon = frame()
 local tileAtlas = "UI-LFG-ReadyMark-Raid"
 readyTile.readyIcon.GetAtlas = function() return tileAtlas end
+local secretTile = frame()   -- raid3, whose answer is secret: blank, but for one check
+secretTile:SetAttribute("unit", "raid3")
+secretTile.readyIcon = frame()
+secretTile.readyIcon.GetAtlas = function() return "UI-LFG-ReadyMark-Raid" end
+secretTile.readyIcon:Hide()
 rawset(_G, "GlassRaidFrames", { layoutOn = true, blocked = { ["Frame:Show()"] = 2 }, paintFailures = {},
-    Header = { AllChildren = function() return { readyTile } end } })
+    Header = { AllChildren = function() return { readyTile, secretTile } end } })
 WoW.raid = {}
 for i, sub in ipairs({ 1, 1, 1, 2, 2, 2 }) do
     WoW.raid["raid" .. i] = { index = i, subgroup = sub }
@@ -990,6 +995,14 @@ tileAtlas = "UI-LFG-DeclineMark-Raid"
 NI.readyReport("started")
 check(consoleHas("per tile: 1 wrong: raid2 UI%-LFG%-DeclineMark%-Raid not UI%-LFG%-ReadyMark%-Raid"),
     "a wrong icon on a tile is caught, though the counts alone would agree")
+tileAtlas = "UI-LFG-ReadyMark-Raid"
+secretTile.readyIcon:Show()
+NI.readyReport("started")
+check(consoleHas("per tile: 1 wrong: raid3 UI%-LFG%-ReadyMark%-Raid not nil"),
+    "a secret answer during the check: an icon on its tile is wrong (Codex on #120)")
+secretTile.readyIcon:Hide()
+NI.readyReport("started")
+check(lastLine("ready started"):find("per tile: all match", 1, true), "and a blank tile is right")
 -- A round from the events: who hadn't answered at the end gets a cross.
 WoW.SetUnit("raid2", { name = "Member2", class = "PRIEST", readyCheck = "waiting" })
 tileAtlas = "UI-LFG-PendingMark-Raid"
@@ -1020,6 +1033,23 @@ readyTile.readyIcon:Hide()
 WoW.flushTimers()
 check(lastLine("ready 11 s after"):find("shown=0 (none) | per tile: all match", 1, true), "and gone after")
 readyTile.readyIcon:Show()
+-- A finish a new check overtakes before its sample: the tiles show the new
+-- check, so only what the event read is kept, with the client's flag (Codex on #120).
+readyEv("READY_CHECK"); WoW.flushTimers()
+NI.ev._scripts.OnEvent(NI.ev, "READY_CHECK_FINISHED", true)
+readyEv("READY_CHECK")
+WoW.flushTimers(1)
+local overtaken = lastLine("ready finished")
+check(overtaken:find("ready finished: a new check started before the sample | at the event: ", 1, true)
+    and overtaken:find("preempted=true", 1, true) and not overtaken:find("per tile", 1, true),
+    "a finish overtaken by a new check keeps its event-time answers, not the new tiles")
+local savedNow = RaidProbeDB.night[RaidProbeDB.sessions].ready
+check(savedNow[#savedNow - 1] == overtaken:match("ready finished: .*$") and savedNow[#savedNow]:find("^ready started"),
+    "and saves them, before the new check's start")
+WoW.flushTimers()
+readyEv("READY_CHECK"); readyEv("READY_CHECK")
+WoW.flushTimers()
+check(consoleHas("night: ready started: skipped, a new check started"), "a start overtaken before its sample is skipped")
 -- The saved lines: answers fold into one, the end has room, and a full list is counted.
 local savedReady = RaidProbeDB.night[RaidProbeDB.sessions].ready
 local before = #savedReady
@@ -1028,11 +1058,13 @@ eq(#savedReady, before, "answers don't fill the saved lines")
 NI.readyReport("finished")
 check(#savedReady == before + 2 and savedReady[before + 1]:find("^ready answer") and savedReady[before + 2]:find("^ready finished"),
     "the end is saved, after the last answer")
-while #savedReady < NI.MAX_READY - 1 do savedReady[#savedReady + 1] = "filler" end
+while #savedReady < NI.MAX_READY - 2 do savedReady[#savedReady + 1] = "filler" end
 NI.readyReport("answer")
 NI.readyReport("finished")
-check(savedReady[NI.MAX_READY - 1] == "filler" and savedReady[NI.MAX_READY]:find("^ready finished"),
-    "one slot left: the end takes it, not the answer before it")
+NI.readyReport("11 s after the end (no icon expected)", { none = true })
+check(savedReady[NI.MAX_READY - 2] == "filler" and savedReady[NI.MAX_READY - 1]:find("^ready finished")
+    and savedReady[NI.MAX_READY]:find("^ready 11 s after"),
+    "two slots left: the end and its cleanup take them, not the answer before (Codex on #120)")
 NI.readyReport("finished")
 eq(RaidProbeDB.night[RaidProbeDB.sessions].readyDropped, 2, "once full, what's left out is counted")
 -- The summary, saved per session.
