@@ -549,6 +549,12 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
     `protected`, `identity`, `hidehover`, `dragcombat`, `dragcombatlegacy`, `stillcursor`,
     `assumptions`) and `/fp raid reflows`, the per-roster-update counter of unit changes and
     aura rebinds for a raid night.
+  - `Night.lua` is a fourth file: **a raid night recorded by itself**, nothing to press. In a raid
+    of 6+ it checks the columns after each roster change and fight (item 19), a group filled in
+    combat, each ready check's answers against the tiles (item 20), identity once in combat in
+    an instance raid of 10+ (18.3), turns the reflow counter on (18.4), and after each fight logs
+    fps and `GRF.blocked`. At most 8 screenshots; `/fp raid night [off]`. Its summary survives the
+    log's cap in `RaidProbeDB.night[session]`. Your own casts aren't logged in a raid of 6+.
 
 Forever is **Vanilla content running on Blizzard's Retail (Mainline) codebase**: assume Vanilla
 content and the Retail API. `WOW_PROJECT_ID == WOW_PROJECT_MAINLINE`. Advice that cites a TBC or
@@ -775,9 +781,11 @@ not port cleanly.
   parents secure buttons is protected: hiding, moving, re-anchoring or unclamping it in combat
   is silently refused, with `ADDON_ACTION_BLOCKED` blamed on someone else's taint. Parking it
   off screen at alpha 0 doesn't work either. Record the request and apply it on
-  `PLAYER_REGEN_ENABLED`. **Assume the lockdown is already on inside `PLAYER_REGEN_DISABLED`**
-  (Retail's order; probe item 18.1 measures it here): a handler there may save and touch
-  insecure frames, never a protected one. The position setters save first (plain Lua) and
+  `PLAYER_REGEN_ENABLED`. **Treat the lockdown as already on inside `PLAYER_REGEN_DISABLED`**,
+  although it isn't: `InCombatLockdown()` read false there in all 72 fights of a raid night
+  (probe item 18.1, 71619; the porting guide had it from GlassUnitFrames, 70862). Nothing here
+  needs that last moment, and the stricter rule keeps code safe whatever the order: a handler
+  there may save and touch insecure frames, never a protected one. The position setters save first (plain Lua) and
   place when allowed, so a drag that combat interrupts keeps its spot (#78 F2). A mid-combat
   roster change can point a `party2`/`raid3` token at a different player; nothing fixes that
   until combat ends.
@@ -838,10 +846,12 @@ stub does more than mock:
   code, so a protected touch there shows in `WoW.blocked` under the client-header tests too.
   Only Blizzard's own header code runs secure, and it reads plain values where the addon gets
   secrets (`WoW.secretFields`).
-- `WoW.enterCombat()` / `WoW.leaveCombat()` fire the regen events in the client's order: the
-  lockdown is already **on** inside `PLAYER_REGEN_DISABLED` (Retail's order; `FOREVER-PROBE.md`
-  item 18.1 measures it on Forever) and off inside `PLAYER_REGEN_ENABLED`. Don't fire those
-  events by hand with the flag the other way.
+- `WoW.enterCombat()` / `WoW.leaveCombat()` fire the regen events with the lockdown already
+  **on** inside `PLAYER_REGEN_DISABLED` and off inside `PLAYER_REGEN_ENABLED`. The first is
+  stricter than the client on purpose: Forever's lockdown is still off inside
+  `PLAYER_REGEN_DISABLED` (`FOREVER-PROBE.md` item 18.1, 72 of 72 fights), so a protected touch
+  there fails a test, although the client would still allow it. Don't fire those events by hand with
+  the flag the other way.
 - `UnitName` returns the first name and the surname (the unit field `name` holds
   "First Surname"); `GetUnitName` returns the whole.
 - `test_methods.lua` exercises the addon, then `Kit.checkMethods` checks each recorded

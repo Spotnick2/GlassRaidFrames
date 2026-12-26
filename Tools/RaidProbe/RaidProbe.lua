@@ -25,7 +25,7 @@
 local ADDON, NS = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local SOUND = MEDIA .. "dispel.ogg"
-local MAX_LOG = 3000
+local MAX_LOG = 8000   -- a raid night (Night.lua): about 500 roster updates, each logged a few times
 
 local P = {}                 -- probe state
 local tiles = {}             -- unit -> tile (manual build)
@@ -1423,6 +1423,11 @@ local function rosterLog()
     if P.header then headerReport() end
 end
 
+-- Your own casts are logged for the key procedures, run in a party or a small
+-- raid; in a real raid they filled the log's 3000 lines many times over (a
+-- raid night logged 35,000 lines and kept none of it).
+local function castLog() return P.worldCasts ~= nil or not (IsInRaid() and (GetNumGroupMembers() or 0) > 5) end
+
 local ev = CreateFrame("Frame")
 ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     if event == "ADDON_LOADED" then
@@ -1450,12 +1455,12 @@ ev:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
     elseif event == "UNIT_SPELLCAST_SENT" then
         P.lastSent = { target = a2, spell = a4, combat = InCombatLockdown() }
         if P.worldCasts then table.insert(P.worldCasts, P.lastSent) end
-        say(string.format("cast sent: target=%s spell=%s", show(a2), show(a4)))
+        if castLog() then say(string.format("cast sent: target=%s spell=%s", show(a2), show(a4))) end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        say("cast succeeded: spell=" .. show(a3))
+        if castLog() then say("cast succeeded: spell=" .. show(a3)) end
     elseif event == "UNIT_SPELLCAST_FAILED" then
         if P.worldCasts then table.insert(P.worldCasts, { spell = a3, failed = true, combat = InCombatLockdown() }) end
-        say("cast failed: spell=" .. show(a3))
+        if castLog() then say("cast failed: spell=" .. show(a3)) end
     elseif event == "UNIT_AURA" then
         if P.watch and tiles[a1] then
             local okF, full = pcall(function() return a2 and a2.isFullUpdate end)
