@@ -26,6 +26,7 @@ local ns = {}
 assert(loadfile("Tools/RaidProbe/RaidProbe.lua"))("RaidProbe", ns)
 assert(loadfile("Tools/RaidProbe/Layout.lua"))("RaidProbe", ns)
 assert(loadfile("Tools/RaidProbe/Audit.lua"))("RaidProbe", ns)
+assert(loadfile("Tools/RaidProbe/Night.lua"))("RaidProbe", ns)
 local T = ns._test
 check(rawget(_G, "RaidProbe_test") == nil, "the test seam stays off _G")
 check(rawget(SlashCmdList, "RAIDPROBE") == nil, "no /rprobe any more: /fp raid")
@@ -901,5 +902,157 @@ check(AU.assumptionsRun(), "and the baseline out of combat")
 
 rawset(_G, "GlassRaidFrames", nil)
 check(#WoW.chat == 0, "the audit probe wrote nothing to chat")
+
+--------------------------------------------------------------------------------
+-- A raid night on its own (Night.lua): the checks run by themselves on the
+-- raid's events, once per roster that moved anyone, and record a summary.
+--------------------------------------------------------------------------------
+local NI = ns._night
+check(NI ~= nil, "Night.lua joins RaidProbe")
+local runs = {}
+L.groupsCheck = function(opts)
+    return function()
+        runs[#runs + 1] = opts
+        if opts.joined then return false, "raid9 is off screen" end
+        return true, "fine"
+    end
+end
+L.G.groupsBefore = { [1] = true, [2] = true, [3] = true }
+local readyTile = frame()
+readyTile:SetAttribute("unit", "raid2")
+readyTile.readyIcon = frame()
+local tileAtlas = "UI-LFG-ReadyMark-Raid"
+readyTile.readyIcon.GetAtlas = function() return tileAtlas end
+rawset(_G, "GlassRaidFrames", { layoutOn = true, blocked = { ["Frame:Show()"] = 2 }, paintFailures = {},
+    Header = { AllChildren = function() return { readyTile } end } })
+WoW.raid = {}
+for i, sub in ipairs({ 1, 1, 1, 2, 2, 2 }) do
+    WoW.raid["raid" .. i] = { index = i, subgroup = sub }
+    WoW.SetUnit("raid" .. i, { name = "Member" .. i, class = "PRIEST" })
+end
+group.inGroup, group.members = true, 6
+-- Your own casts aren't logged in a real raid (they buried the night's lines).
+local savedCasts = T.P.worldCasts
+T.P.worldCasts = nil
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid-r", 99999)
+check(not consoleHas("cast succeeded: spell=99999"), "a cast in a raid of 6 isn't logged")
+T.P.worldCasts = {}
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid-r", 99998)
+check(consoleHas("cast succeeded: spell=99998"), "unless a key procedure is collecting casts")
+T.P.worldCasts = savedCasts
+local function roster() NI.ev._scripts.OnEvent(NI.ev, "GROUP_ROSTER_UPDATE"); WoW.flushTimers() end
+roster()
+eq(#runs, 1, "a raid of 6 out of combat: the columns are checked")
+check(runs[1].combat == false and not runs[1].joined, "out of combat, without the join")
+check(consoleHas("night: columns: PASS %(6 members, groups 1,1,1,2,2,2"), "the result is logged with the groups")
+roster()
+eq(#runs, 1, "a roster update that moved nobody: not again")
+WoW.raid.raid6.subgroup = 3
+roster()
+eq(#runs, 2, "someone moved: checked again")
+-- In combat: a group that was empty at the start gains someone.
+WoW.combat = true
+NI.ev._scripts.OnEvent(NI.ev, "PLAYER_REGEN_DISABLED")
+roster()
+eq(#runs, 2, "in combat, nobody in a new group: nothing")
+WoW.raid.raid5.subgroup = 8
+roster()
+eq(#runs, 3, "group 8 filled in combat: checked")
+check(runs[3].joined and runs[3].combat, "as a join in combat")
+check(consoleHas("night: joined in combat: group 8: FAIL: raid9 is off screen"), "the failure is logged")
+roster()
+eq(#runs, 3, "the same group isn't checked twice in a fight")
+WoW.combat = false
+NI.ev._scripts.OnEvent(NI.ev, "PLAYER_REGEN_ENABLED"); WoW.flushTimers()
+eq(#runs, 4, "after the fight the columns are checked again")
+check(consoleHas("night: after the fight: fps .-, blocked %[Frame:Show%(%)=2%]"), "with what Glass Raid Frames recorded")
+-- An ordinary fight: nobody moved, and the columns are still checked after it (Codex on #120).
+WoW.combat = true
+NI.ev._scripts.OnEvent(NI.ev, "PLAYER_REGEN_DISABLED")
+WoW.combat = false
+NI.ev._scripts.OnEvent(NI.ev, "PLAYER_REGEN_ENABLED"); WoW.flushTimers()
+eq(#runs, 5, "after a fight with the same roster too")
+check(runs[5].combat == false and not runs[5].joined, "the out-of-combat check")
+-- Ready checks: each player's answer against the icon on their own tile.
+local function readyEv(e) NI.ev._scripts.OnEvent(NI.ev, e) end
+local function lastLine(prefix)
+    local found
+    for _, l in ipairs(RaidProbeDB.log) do if l:find(prefix, 1, true) then found = l end end
+    return found or ""
+end
+WoW.SetUnit("raid3", { name = "Member3", class = "PRIEST", readyCheck = WoW.Secret("raid3.readyCheck") })
+WoW.SetUnit("raid2", { name = "Member2", class = "PRIEST", readyCheck = "ready" })
+NI.readyReport("started")
+check(consoleHas("night: ready started: instance=.- units=6 | answers .-ready=1"), "the answers are counted")
+check(consoleHas("tile icons shown=1 %(UI%-LFG%-ReadyMark%-Raid=1%) | per tile: all match"),
+    "and each tile matches its player's answer")
+tileAtlas = "UI-LFG-DeclineMark-Raid"
+NI.readyReport("started")
+check(consoleHas("per tile: 1 wrong: raid2 UI%-LFG%-DeclineMark%-Raid not UI%-LFG%-ReadyMark%-Raid"),
+    "a wrong icon on a tile is caught, though the counts alone would agree")
+-- A round from the events: who hadn't answered at the end gets a cross.
+WoW.SetUnit("raid2", { name = "Member2", class = "PRIEST", readyCheck = "waiting" })
+tileAtlas = "UI-LFG-PendingMark-Raid"
+readyEv("READY_CHECK"); WoW.flushTimers()
+check(lastLine("ready started"):find("per tile: all match", 1, true), "waiting: the \"?\" matches")
+readyEv("READY_CHECK_CONFIRM")
+WoW.SetUnit("raid2", { name = "Member2", class = "PRIEST" })   -- the check ends before the sample
+WoW.flushTimers()
+check(lastLine("ready answer"):find("(at the event: nil=4 waiting=1)", 1, true),
+    "the answers read in the event itself are logged beside the later sample")
+readyEv("READY_CHECK_FINISHED")
+tileAtlas = "UI-LFG-DeclineMark-Raid"
+WoW.flushTimers(1)
+check(lastLine("ready finished"):find("per tile: all match", 1, true), "at the end the \"?\" became a cross: right")
+readyEv("READY_CHECK")   -- a new check within the 11 s
+WoW.flushTimers()
+check(consoleHas("night: ready 11 s after the end %(no icon expected%): skipped, a new check started"),
+    "the old round's cleanup sample doesn't count the new round's icons")
+WoW.SetUnit("raid2", { name = "Member2", class = "PRIEST", readyCheck = "waiting" })
+readyEv("READY_CHECK_CONFIRM")
+WoW.SetUnit("raid2", { name = "Member2", class = "PRIEST" })
+readyEv("READY_CHECK_FINISHED")
+tileAtlas = "UI-LFG-PendingMark-Raid"
+WoW.flushTimers(1)
+check(lastLine("ready finished"):find("per tile: 1 wrong: raid2 UI-LFG-PendingMark-Raid not UI-LFG-DeclineMark-Raid", 1, true),
+    "a \"?\" left at the end is caught")
+readyTile.readyIcon:Hide()
+WoW.flushTimers()
+check(lastLine("ready 11 s after"):find("shown=0 (none) | per tile: all match", 1, true), "and gone after")
+readyTile.readyIcon:Show()
+-- The saved lines: answers fold into one, the end has room, and a full list is counted.
+local savedReady = RaidProbeDB.night[RaidProbeDB.sessions].ready
+local before = #savedReady
+for _ = 1, 40 do NI.readyReport("answer") end
+eq(#savedReady, before, "answers don't fill the saved lines")
+NI.readyReport("finished")
+check(#savedReady == before + 2 and savedReady[before + 1]:find("^ready answer") and savedReady[before + 2]:find("^ready finished"),
+    "the end is saved, after the last answer")
+while #savedReady < NI.MAX_READY - 1 do savedReady[#savedReady + 1] = "filler" end
+NI.readyReport("answer")
+NI.readyReport("finished")
+check(savedReady[NI.MAX_READY - 1] == "filler" and savedReady[NI.MAX_READY]:find("^ready finished"),
+    "one slot left: the end takes it, not the answer before it")
+NI.readyReport("finished")
+eq(RaidProbeDB.night[RaidProbeDB.sessions].readyDropped, 2, "once full, what's left out is counted")
+-- The summary, saved per session.
+NI.finish()
+local night = RaidProbeDB.night[RaidProbeDB.sessions]
+eq(night.columns.runs .. "/" .. night.columns.pass, "4/4", "the column checks are summed up")
+eq(night.joins.fails[1], "raid9 is off screen", "and the failed join, with its reason")
+eq(#night.ready, NI.MAX_READY, "the ready check lines are kept")
+eq(night.blocked[1], "Frame:Show()=2", "and the blocked actions")
+rprobe("night")
+check(consoleHas("night: on: columns 4/4 passed, joined in combat 0/1, ready check lines " .. NI.MAX_READY
+    .. " %(2 not saved: full%)"), "/fp raid night sums it up")
+rprobe("night off")
+roster()
+WoW.raid.raid4.subgroup = 4
+roster()
+eq(#runs, 5, "off: nothing more this session")
+WoW.raid = nil
+group.inGroup, group.members = false, 0
+rawset(_G, "GlassRaidFrames", nil)
+check(#WoW.chat == 0, "the raid night wrote nothing to chat")
 
 done("test_probe")
