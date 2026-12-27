@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.1.4 - 2026-12-27
 
-- Swapping between your two specs changes your role right after the swap. Before, the frames could
-  keep the old spec's place and key bindings, so a healer's keys didn't cast on the player under
-  the mouse, until `/grf role auto` or a `/reload`.
+- With the role on auto, swapping between your two specs now changes your role by itself, within a
+  few seconds and without a `/reload`. In combat, the frames' place and key bindings follow when
+  the fight ends. Before, the frames could keep the old spec's place and key bindings, so a
+  healer's keys didn't cast on the player under the mouse, until `/grf role auto` or a `/reload`.
 - Less work in a raid when the roster changes. The game re-lists every player at each change,
   and each frame used to redraw itself and its buffs and debuffs even when it still showed the
-  same player, nearly every time on a raid night. Now only the frames that show someone else
-  redraw.
+  same player, nearly every time on a raid night. Now a frame that can tell it still shows the
+  same player skips that work. When the game hides who a player is, their frame redraws as before.
 
 ## v0.1.3 - 2026-12-19
 

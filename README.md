@@ -49,11 +49,12 @@ with a live preview. They're set up once per class and shared by all your charac
 (`/grf ind`).
 
 **Settings per role.** Healer, caster, melee or tank, read from your talent points (a priest's
-Discipline and Holy count together as healer), or picked by hand per character (`/grf role`).
-Each role keeps its own position, frame size, pets, layout and click-cast bindings. When your
-talents move you to a role with no bindings yet, you're offered a copy of the old role's. A role
-picked by hand stays until you change it: if you respec to another one, chat tells you, and
-`/grf role auto` follows your talents again.
+Discipline and Holy count together as healer, and swapping between your two specs switches it by
+itself within a few seconds), or picked by hand per character (`/grf role`). Each role keeps its
+own position, frame size, pets, layout and click-cast bindings. When your talents move you to a
+role with no bindings yet, you're offered a copy of the old role's. A role picked by hand stays
+until you change it: if you respec to another one, chat tells you, and `/grf role auto` follows
+your talents again.
 
 ### Click-casting
 
