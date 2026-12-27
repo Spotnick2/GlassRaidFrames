@@ -10,10 +10,11 @@ Install it and `/reload`: your party is in glass, and Blizzard's party and raid 
 
 ## New in v0.1.4
 
-- **Dual spec swaps:** swapping to your other spec switches the frames' role, place and key
-  bindings at once. Before, a healer could be left with the old spec's keys until a `/reload`.
-- **Lighter in a raid:** when the roster changes, only the frames that now show someone else
-  redraw, instead of every frame.
+- **Dual spec swaps:** with the role on Auto, swapping to your other spec switches the frames'
+  role, place and key bindings by itself, without a `/reload` (after the fight, if you're in
+  combat). Before, a healer could be left with the old spec's keys.
+- **Lighter in a raid:** when the roster changes, a frame that can tell it still shows the same
+  player skips redrawing itself and its buffs and debuffs.
 
 ## Heal with the key you press
 
