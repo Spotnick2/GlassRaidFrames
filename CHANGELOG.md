@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.4 - 2026-12-27
 
 - Swapping between your two specs changes your role right after the swap. Before, the frames could
   keep the old spec's place and key bindings, so a healer's keys didn't cast on the player under

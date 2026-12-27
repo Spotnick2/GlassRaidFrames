@@ -8,12 +8,12 @@ other Glass addons, and they keep to what a healer uses: a streamlined take on C
 
 Install it and `/reload`: your party is in glass, and Blizzard's party and raid frames step aside.
 
-## New in v0.1.3
+## New in v0.1.4
 
-- **Ready checks on the frames:** a big green check, red cross or question mark on each player
-  whose answer the game shares with addons, so you see at a glance who you're waiting for.
-- **One column per raid group:** a group that isn't full keeps its own column, so everyone is where
-  you expect them.
+- **Dual spec swaps:** swapping to your other spec switches the frames' role, place and key
+  bindings at once. Before, a healer could be left with the old spec's keys until a `/reload`.
+- **Lighter in a raid:** when the roster changes, only the frames that now show someone else
+  redraw, instead of every frame.
 
 ## Heal with the key you press
 
@@ -50,8 +50,8 @@ Pets can have frames too, and you can give your friends nicknames.
 ## It changes when you do
 
 Healer, caster, melee or tank: each role keeps its own position, size, layout and bindings.
-With the role on Auto, the default, a respec switches the frames too. Or pick a role yourself, and
-it stays until you change it.
+With the role on Auto, the default, a respec or a dual spec swap switches the frames too. Or pick
+a role yourself, and it stays until you change it.
 
 ## Make it yours
 
