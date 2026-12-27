@@ -379,7 +379,7 @@ local function finish()
     end
     local f = AU.reflows and AU.reflows()
     if f then
-        r.reflows = { rosters = f.rosters, changes = f.changes, same = f.same, changed = f.changed, rebinds = f.rebinds }
+        r.reflows = { rosters = f.rosters, changes = f.changes, same = f.same, changed = f.changed, rebinds = f.rebinds, calls = f.calls }
     end
     r.shots = N.shots
     say("logout: " .. text)

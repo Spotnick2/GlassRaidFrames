@@ -4,7 +4,8 @@
 -- Adapted from GlassUnitFrames' engine for header children, whose unit
 -- changes (in combat too) as the roster moves:
 -- - frames are mapped by their CURRENT unit; Engine.SetUnit moves a frame
---   when its header reassigns it, and repaints it in full;
+--   when its header reassigns it, and repaints it in full (not for the same
+--   token set again for the same person, #119);
 -- - one event frame receives the unit events (RegisterEvent: tokens move
 --   between frames, so per-token RegisterUnitEvent would need re-registering
 --   on every roster change) and looks the unit up in the map;
@@ -86,6 +87,7 @@ local function personOf(unit)
     if not ok or API.IsSecret(guid) then return nil end
     return guid
 end
+Engine.PersonOf = personOf
 
 -- Every channel, snapping bars: the unit may be a different person now.
 function Engine.FullRepaint(frame)
@@ -113,9 +115,16 @@ function Engine.RepaintAll()
 end
 
 -- The header moved `frame` to `unit` (nil: no unit, the child is hidden).
--- Plain Lua on our own tables: safe in combat.
+-- Plain Lua on our own tables: safe in combat. A header sets every child's
+-- unit again at each reflow: on two raid nights 93% and 98% of the sets were
+-- the same token, nearly all for the same person (#119). That person's tile is
+-- already painted: no repaint. An unknown (secret) GUID repaints, as before.
 function Engine.SetUnit(frame, unit)
     local old = frame.unit
+    if unit ~= nil and unit == old then
+        local guid = personOf(unit)
+        if guid ~= nil and guid == frame.guid then return end
+    end
     if old and framesByUnit[old] then framesByUnit[old][frame] = nil end
     frame.unit = unit
     if unit then
