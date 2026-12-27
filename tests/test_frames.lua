@@ -264,6 +264,30 @@ reset("raid8")
 eq(rebuilds(), base + 6, "the same person under a new token: rebound")
 eq(rc._modelUnit, "raid8", "to the new token")
 eq(r7.grfInd.rebinds - binds0, 6, "rebinds counts them")
+-- RaidProbe's counter counts only the rebinds that reached a container
+-- (Codex on #121): a tile with every indicator off has none to rebuild.
+local held = r7.grfInd.byKey
+r7.grfInd.byKey = {}
+reset("raid7")
+eq(r7.grfInd.rebinds - binds0, 6, "a tile with no active container counts no rebind")
+eq(r7.grfInd.unit, "raid7", "but records its new binding")
+r7.grfInd.byKey = held
+local function refuse() error("refused") end
+local containers = 0
+for _, e in pairs(held) do e.c.UpdateAllAuras = refuse; containers = containers + 1 end
+check(containers > 1, "the tile has several containers")
+reset("raid8")
+eq(r7.grfInd.rebinds - binds0, 6, "a rebuild every container refused counts no rebind")
+check(GRF.paintFailures["aura refresh"], "and is recorded as a failure")
+local key1 = next(held)
+for key, e in pairs(held) do if key ~= key1 then e.c.UpdateAllAuras = nil end end
+reset("raid7")
+eq(r7.grfInd.rebinds - binds0, 7, "a rebuild one container took counts once")
+held[key1].c.UpdateAllAuras = nil
+GRF.paintFailures["aura refresh"] = nil
+GRF.failureDetail["aura refresh"] = nil
+reset("raid8")
+eq(r7.grfInd.rebinds - binds0, 8, "every container back: counts once, not per container")
 flush()
 WoW.combat = false
 

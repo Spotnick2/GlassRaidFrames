@@ -491,7 +491,8 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
     there once, and leaves a placed one alone. Units follow
     `onUnitChanged` (`SetUnit` + `UpdateAllAuras`, in combat too), only when the token or the
     person changed (#119). The tile keeps its own record of what its containers are bound to
-    (`grfInd.unit`/`guid`, counted in `grfInd.rebinds` for RaidProbe), not the engine's
+    (`grfInd.unit`/`guid`; `grfInd.rebinds` counts, for RaidProbe, the rebinds that reached at
+    least one container), not the engine's
     `b.guid`: the engine's roster handler sees a new person behind a token before the header
     sets that token again. A secret GUID always rebinds. Per-tile and per-indicator
     `pcall`. `/grf ind` lists, `/grf ind <n|key> on|off`, `/grf ind reset` (`GRF.Settings`).
