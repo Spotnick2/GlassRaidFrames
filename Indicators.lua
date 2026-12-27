@@ -329,10 +329,11 @@ end
 -- edits never pile up new containers.
 --------------------------------------------------------------------------------
 
+-- True when the container took the rebuild request.
 local function bind(e, unit)
-    if not unit then return end
+    if not unit then return false end
     try("aura unit", e.c, "SetUnit", unit)
-    try("aura refresh", e.c, "UpdateAllAuras")
+    return (try("aura refresh", e.c, "UpdateAllAuras"))
 end
 
 local function newContainer(b, ind)
@@ -590,12 +591,28 @@ local function sync(b)
 end
 
 -- Tile b (its insecure body), built out of combat by Frames.Setup.
+-- Its containers are rebound (UpdateAllAuras: a full rebuild) only when the
+-- tile's token or person changes, not on a reflow that sets the same token
+-- for the same person again (#119). The binding is recorded here, not read
+-- from the engine's b.guid: the engine's roster handler sees a new person
+-- behind the token before the header sets that token again. rebinds: a count
+-- for RaidProbe's reflow counter, of the rebinds that reached at least one
+-- container (a tile with every indicator off has none: Codex on #121).
 function Ind.Attach(b)
-    b.grfInd = { byKey = {}, pool = {} }
+    b.grfInd = { byKey = {}, pool = {}, rebinds = 0 }
     local previous = b.onUnitChanged
     function b:onUnitChanged(unit)
         if previous then previous(self, unit) end
-        for _, e in pairs(self.grfInd.byKey) do bind(e, unit) end
+        local st = self.grfInd
+        local guid = unit and GRF.Engine.PersonOf(unit)
+        if unit ~= nil and unit == st.unit and guid ~= nil and guid == st.guid then return end
+        st.unit, st.guid = unit, guid
+        if not unit then return end
+        local asked = false
+        for _, e in pairs(st.byKey) do
+            if bind(e, unit) then asked = true end
+        end
+        if asked then st.rebinds = st.rebinds + 1 end
     end
     sync(b)
 end

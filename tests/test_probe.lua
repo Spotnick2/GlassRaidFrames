@@ -771,17 +771,25 @@ check(not AU.identityReport(), "a 'painter name' failure fails")
 grf.paintFailures["painter name"] = nil
 
 -- 18.4: reflows. Unit changes split into same/new token, aura rebinds counted.
-cell.onUnitChanged = function() end
+-- Since #119 the tile counts its real rebinds (grfInd.rebinds): a call for
+-- the same token and person rebinds nothing.
+cell.grfInd = { rebinds = 0 }
+cell.onUnitChanged = function(self, unit)
+    if unit ~= self.boundTo then self.boundTo = unit; self.grfInd.rebinds = self.grfInd.rebinds + 1 end
+end
 AU.toggleReflows()
 check(AU.reflows() ~= nil, "/fp raid reflows switches the counter on")
 cell._scripts.OnAttributeChanged(cell, "unit", "party1")
 cell._scripts.OnAttributeChanged(cell, "unit", "party2")
 cell:onUnitChanged("party2")
+cell:onUnitChanged("party2")
 AU.reflowEv._scripts.OnEvent(AU.reflowEv, "GROUP_ROSTER_UPDATE"); WoW.flushTimers()   -- the audit's frame alone
 local R = AU.reflows()
-eq(R.changes .. "/" .. R.same .. "/" .. R.changed .. "/" .. R.rebinds .. "/" .. R.rosters, "2/1/1/1/1",
-    "two unit changes (one same token), one rebind, one roster update")
-check(consoleHas("reflows: roster updates=1 unit changes=2"), "logged after the roster update")
+eq(R.changes .. "/" .. R.same .. "/" .. R.changed .. "/" .. R.rebinds .. "/" .. R.calls .. "/" .. R.rosters, "2/1/1/1/2/1",
+    "two unit changes (one same token), one real rebind of two calls, one roster update")
+check(consoleHas("reflows: roster updates=1 unit changes=2 %(same token=1, new token=1%) aura rebinds=1 %(of 2 calls%)"),
+    "logged after the roster update")
+cell.grfInd = nil
 AU.toggleReflows()
 check(AU.reflows() == nil, "and off again")
 

@@ -213,6 +213,82 @@ WoW.units.raid7.name = "Someone Else"
 WoW.units.raid7.guid = "GUID-someone-else"
 WoW.fire("GROUP_ROSTER_UPDATE"); flush()
 eq(r7.nameText._text, "Someone", "a reused token repaints its name")
+
+-- #119: the header sets every child's unit again at each reflow (the client
+-- calls the hook with the same token). The same person keeps their paint and
+-- their auras; a token that now means someone else is rebound.
+local rc = r7.grfInd.byKey.debuffs.c
+local function rebuilds()
+    local n = 0
+    for _, m in ipairs(rc._seq) do if m == "UpdateAllAuras" then n = n + 1 end end
+    return n
+end
+local function reset(unit) r7._scripts.OnAttributeChanged(r7, "unit", unit) end
+local first = rebuilds()
+reset("raid7")   -- the client's reflow after the person change above (the stub's header sets only changes)
+eq(rebuilds(), first + 1, "the reflow after a person change rebinds the auras")
+flush()
+local base, binds0 = rebuilds(), r7.grfInd.rebinds
+reset("raid7")
+eq(rebuilds(), base, "the same token for the same person: no aura rebuild")
+check(not GRF.Engine._test.dirty()[r7], "and no repaint")
+-- The engine's roster handler sees the new person first, then the header sets the token again.
+WoW.units.raid7.name = "Third Person"
+WoW.units.raid7.guid = "GUID-third"
+WoW.fire("GROUP_ROSTER_UPDATE")
+reset("raid7")
+eq(rebuilds(), base + 1, "someone else behind the same token: the auras are rebound")
+flush()
+eq(r7.nameText._text, "Third", "and repainted")
+reset("raid7")
+eq(rebuilds(), base + 1, "then set again: nothing")
+WoW.secretFields = { guid = true }
+reset("raid7")
+eq(rebuilds(), base + 2, "a secret GUID can't prove the same person: rebound")
+check(GRF.Engine._test.dirty()[r7] and r7.snap, "and repainted")
+flush()
+reset("raid7")
+eq(rebuilds(), base + 3, "secret again: still unknown, rebound again")
+check(GRF.Engine._test.dirty()[r7] and r7.snap, "and repainted again")
+WoW.secretFields = {}
+flush()
+reset("raid7")   -- the plain GUID again after a secret one
+eq(rebuilds(), base + 4, "back to a plain GUID: rebound once")
+reset(nil)
+reset("raid7")
+eq(rebuilds(), base + 5, "hidden, then the same token back: rebound")
+-- The same person under a new token (someone before them left): the
+-- containers follow the token, which may soon mean someone else.
+WoW.units.raid8.guid = "GUID-third"
+reset("raid8")
+eq(rebuilds(), base + 6, "the same person under a new token: rebound")
+eq(rc._modelUnit, "raid8", "to the new token")
+eq(r7.grfInd.rebinds - binds0, 6, "rebinds counts them")
+-- RaidProbe's counter counts only the rebinds that reached a container
+-- (Codex on #121): a tile with every indicator off has none to rebuild.
+local held = r7.grfInd.byKey
+r7.grfInd.byKey = {}
+reset("raid7")
+eq(r7.grfInd.rebinds - binds0, 6, "a tile with no active container counts no rebind")
+eq(r7.grfInd.unit, "raid7", "but records its new binding")
+r7.grfInd.byKey = held
+local function refuse() error("refused") end
+local containers = 0
+for _, e in pairs(held) do e.c.UpdateAllAuras = refuse; containers = containers + 1 end
+check(containers > 1, "the tile has several containers")
+reset("raid8")
+eq(r7.grfInd.rebinds - binds0, 6, "a rebuild every container refused counts no rebind")
+check(GRF.paintFailures["aura refresh"], "and is recorded as a failure")
+local key1 = next(held)
+for key, e in pairs(held) do if key ~= key1 then e.c.UpdateAllAuras = nil end end
+reset("raid7")
+eq(r7.grfInd.rebinds - binds0, 7, "a rebuild one container took counts once")
+held[key1].c.UpdateAllAuras = nil
+GRF.paintFailures["aura refresh"] = nil
+GRF.failureDetail["aura refresh"] = nil
+reset("raid8")
+eq(r7.grfInd.rebinds - binds0, 8, "every container back: counts once, not per container")
+flush()
 WoW.combat = false
 
 done("test_frames")

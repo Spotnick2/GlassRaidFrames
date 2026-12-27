@@ -427,7 +427,9 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
   - The material is LibGlass's, not changed here: the name font is re-set with the same file.
 - **`Engine.lua`**: who gets painted and when, adapted from GlassUnitFrames' engine for frames
   whose unit changes:
-  - a unit→frames map kept by `Engine.SetUnit`;
+  - a unit→frames map kept by `Engine.SetUnit`, which repaints the frame in full, except for the
+    same token set again for the same person (a plain GUID equal to `frame.guid`): every header
+    reflow re-sets every child's unit, 93-98% of them unchanged on two raid nights (#119);
   - one `RegisterEvent` frame for the unit events (tokens move between frames);
   - channels (`name`, `health`, `indicators`, `range`, ...) flushed once per rendered frame, or
     painted at once by `Engine.PaintNow` (the ready check);
@@ -487,7 +489,12 @@ TOC load order: `Libs\LibGlass-1.0\LibGlass-1.0.xml` (the embedded material) →
     off. My heals sits at y = -7, under the raid mark that straddles the top edge; setup
     version 2 (`Ind.VERSION`) moves a saved row still at the old default (TOPRIGHT -3, -3)
     there once, and leaves a placed one alone. Units follow
-    `onUnitChanged` (`SetUnit` + `UpdateAllAuras`, in combat too). Per-tile and per-indicator
+    `onUnitChanged` (`SetUnit` + `UpdateAllAuras`, in combat too), only when the token or the
+    person changed (#119). The tile keeps its own record of what its containers are bound to
+    (`grfInd.unit`/`guid`; `grfInd.rebinds` counts, for RaidProbe, the rebinds that reached at
+    least one container), not the engine's
+    `b.guid`: the engine's roster handler sees a new person behind a token before the header
+    sets that token again. A secret GUID always rebinds. Per-tile and per-indicator
     `pcall`. `/grf ind` lists, `/grf ind <n|key> on|off`, `/grf ind reset` (`GRF.Settings`).
 - **`IndicatorOptions.lua`**: the "Indicators" sub-page (owner's pick over a window of our own:
   gpt-6-astra mockups, 2026-10-04). Three areas: the class's

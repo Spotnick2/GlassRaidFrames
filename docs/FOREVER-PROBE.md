@@ -676,7 +676,7 @@ for 18.4. Each names the fix it decides.
       another person replaces the old name (F1).
       Also the value of `Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR`
       (the fix falls back to a space).
-- [ ] **18.4 A raid night.** (Partly: the counts, the record and the frame rate, 2026-12-22 and 2026-12-23, below. Still to measure: what one `UpdateAllAuras` on a same-token reflow costs, which #119 would remove.) `/grf failures` afterwards (the blocked-action record, F4), fps with
+- [ ] **18.4 A raid night.** (Partly: the counts, the record and the frame rate, 2026-12-22 and 2026-12-23, below. #119 removed the repaint and the aura rebind on a same-token reflow for the same person, so their cost needs no measuring; `/fp raid reflows` now counts the real rebinds beside the calls.) `/grf failures` afterwards (the blocked-action record, F4), fps with
       roster churn, and a dev counter of `childUnitChanged` calls per `GROUP_ROSTER_UPDATE` and
       the cost of `UpdateAllAuras` on a same-token reflow (F6/F7, deferred until this).
 - [ ] **18.5 Hide while hovered.** Does `OnLeave` fire when a hovered tile hides? The rim and

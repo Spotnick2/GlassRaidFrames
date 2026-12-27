@@ -421,5 +421,34 @@ for _, n2 in ipairs({ 7, 3, 12, 1 }) do
     agrees("swap to a raid of " .. n2, n2)
 end
 
+-- #119: the client's header sets every child's unit again at each reflow.
+-- The same token for the same person rebinds no auras and repaints nothing;
+-- someone moving rebinds only the tiles whose person changed.
+raidOf({ 5, 5, 2 })
+roster()
+local sets = 0
+for _, c in ipairs(L.cells) do
+    c:HookScript("OnAttributeChanged", function(_, k) if k == "unit" then sets = sets + 1 end end)
+end
+local function rebinds()
+    local n = 0
+    for _, c in ipairs(L.cells) do n = n + c.grfInd.rebinds end
+    return n
+end
+GRF.Engine._test.flusher._scripts.OnUpdate(GRF.Engine._test.flusher)
+local before = rebinds()
+roster()
+check(sets >= 12, "the client set every member's unit again (" .. sets .. " sets)")
+eq(rebinds(), before, "a reflow that moved nobody rebinds no auras")
+local repainted = 0
+local dirty = GRF.Engine._test.dirty()
+for _, c in ipairs(L.cells) do if dirty[c] and dirty[c].health then repainted = repainted + 1 end end
+eq(repainted, 0, "and repaints no group tile in full")
+WoW.raid.raid12.subgroup = 1   -- raid12 and raid5 swap groups 1 and 3
+WoW.raid.raid5.subgroup = 3
+roster()
+-- Group 1's fifth cell (raid5 -> raid12) and group 3's two (raid11, raid12 -> raid5, raid11).
+eq(rebinds() - before, 3, "a swap rebinds only the three tiles that changed person")
+
 check(next(GRF.paintFailures) == nil, "no failures recorded")
 done("test_layout_client")

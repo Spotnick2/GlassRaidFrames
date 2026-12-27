@@ -216,16 +216,17 @@ Probe:Steps("identity", {
 
 --------------------------------------------------------------------------------
 -- 18.4 A raid night: every header reflow re-sets each shown child's unit
--- (#78 F7), and each change repaints the tile and rebinds its aura
--- containers. /fp raid reflows counts them per GROUP_ROSTER_UPDATE; again
+-- (#78 F7). Before #119 each one repainted the tile and rebound its aura
+-- containers; since, only a new token or person does. /fp raid reflows counts
+-- the sets and the real rebinds per GROUP_ROSTER_UPDATE; again
 -- for the totals. The hooks stay (they count nothing while off).
 --------------------------------------------------------------------------------
 
 local reflows   -- nil = off
 local function reflowsLine()
     if not reflows then return end
-    say(string.format("reflows: roster updates=%d unit changes=%d (same token=%d, new token=%d) aura rebinds=%d",
-        reflows.rosters, reflows.changes, reflows.same, reflows.changed, reflows.rebinds))
+    say(string.format("reflows: roster updates=%d unit changes=%d (same token=%d, new token=%d) aura rebinds=%d (of %d calls)",
+        reflows.rosters, reflows.changes, reflows.same, reflows.changed, reflows.rebinds, reflows.calls))
 end
 local reflowEv = CreateFrame("Frame")
 reflowEv:SetScript("OnEvent", function()
@@ -245,7 +246,7 @@ local function toggleReflows()
     end
     local G = addon()
     if not (G and G.Header and G.Header.AllChildren) then say("reflows: Glass Raid Frames isn't built") return end
-    reflows = { rosters = 0, changes = 0, same = 0, changed = 0, rebinds = 0 }
+    reflows = { rosters = 0, changes = 0, same = 0, changed = 0, rebinds = 0, calls = 0 }
     for _, c in ipairs(G.Header.AllChildren()) do
         if not c.raidProbeReflow then
             c.raidProbeReflow = true
@@ -255,11 +256,20 @@ local function toggleReflows()
                 if value == self.raidProbeUnit then reflows.same = reflows.same + 1 else reflows.changed = reflows.changed + 1 end
                 self.raidProbeUnit = value
             end)
-            local prev = c.onUnitChanged   -- Glass Raid Frames' own field: the aura rebind
+            -- Glass Raid Frames' own field: the aura rebind. Since #119 it
+            -- rebinds only when the token or person changed, and counts it in
+            -- grfInd.rebinds; without that count every call is one.
+            local prev = c.onUnitChanged
             if type(prev) == "function" then
                 c.onUnitChanged = function(self, unit)
-                    if reflows then reflows.rebinds = reflows.rebinds + 1 end
-                    return prev(self, unit)
+                    local st = type(self.grfInd) == "table" and self.grfInd or nil
+                    local n = st and tonumber(st.rebinds)
+                    local r = prev(self, unit)
+                    if reflows then
+                        reflows.calls = reflows.calls + 1
+                        if not n or (tonumber(st.rebinds) or n) > n then reflows.rebinds = reflows.rebinds + 1 end
+                    end
+                    return r
                 end
             end
         end
