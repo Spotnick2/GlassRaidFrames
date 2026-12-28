@@ -71,33 +71,40 @@ WoW.combat = false
 -- Secure APIs: refused to insecure code in combat whatever the target frame.
 local holder = CreateFrame("Frame")
 WoW.combat, WoW.blocked = true, {}
-RegisterStateDriver(holder, "visibility", "show")
+RegisterStateDriver(holder, "visibility", "hide")
 RegisterUnitWatch(holder)
 SetOverrideBindingClick(holder, true, "7", "StubSecure")
 ClearOverrideBindings(holder)
-eq(table.concat(WoW.blocked, ","), "RegisterStateDriver,RegisterUnitWatch,SetOverrideBindingClick,ClearOverrideBindings",
+eq(table.concat(WoW.blocked, ","), "SecureStateDriverManager:SetAttribute (RegisterAttributeDriver),RegisterUnitWatch,"
+    .. "SetOverrideBindingClick,ClearOverrideBindings",
     "the state-driver, unit-watch and override-binding APIs are refused in combat")
 eq(WoW.stateDrivers[holder], nil, "and the driver isn't installed")
+eq(WoW.unitWatch[holder], nil, "nor the unit watch")
+eq(WoW.overrideBindings["7"], nil, "nor the binding")
+check(holder:IsShown(), "and the frame keeps its visibility")
 WoW.secureCode, WoW.blocked = true, {}
-RegisterStateDriver(holder, "visibility", "show")
+RegisterStateDriver(holder, "visibility", "hide")
 SetOverrideBindingClick(holder, true, "7", "StubSecure")
 WoW.secureCode = false
 eq(#WoW.blocked, 0, "the client's own secure code may call them in combat")
-check(WoW.stateDrivers[holder] ~= nil, "and the driver is installed")
+eq(WoW.stateDrivers[holder]["state-visibility"], "hide", "and the driver is installed")
+check(not holder:IsShown(), "and applied")
+eq(WoW.overrideBindings["7"].name, "StubSecure", "the binding too")
 WoW.combat = false
--- The SecureHandler API errors in combat for anyone, as the client's does.
+-- The SecureHandler API sets an attribute on a protected frame of Blizzard's:
+-- refused to insecure code in combat.
 local header = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+local CLICKS = "self:SetBindingClick(true, 'F9', 'StubSecure')"
 WoW.combat, WoW.blocked = true, {}
-local ok, err = pcall(SecureHandlerWrapScript, secure, "OnEnter", header, "return")
-check(not ok and tostring(err):find("Cannot use SecureHandlers API during combat"), "SecureHandlerWrapScript errors in combat")
-WoW.secureCode = true
-local okS = pcall(SecureHandlerExecute, header, "return")
-WoW.secureCode = false
-check(not okS, "even for secure code")
-eq(#WoW.blocked, 2, "and both are recorded")
+SecureHandlerWrapScript(secure, "OnEnter", header, CLICKS)
+SecureHandlerExecute(header, CLICKS)
+eq(#WoW.blocked, 2, "SecureHandlerWrapScript and SecureHandlerExecute are refused in combat, and recorded")
+WoW.enter(secure)
+eq(WoW.overrideBindings.F9, nil, "and neither snippet ran")
 WoW.combat = false
-SecureHandlerWrapScript(secure, "OnEnter", header, "return")
-check(secure._wraps.OnEnter ~= nil, "out of combat the wrap is recorded")
+SecureHandlerWrapScript(secure, "OnEnter", header, CLICKS)
+WoW.enter(secure)
+eq(WoW.overrideBindings.F9 and WoW.overrideBindings.F9.owner, secure, "out of combat the wrap runs on a hover")
 
 -- Addon handlers run insecurely, whoever fires them: a hook that touches a
 -- protected frame is blocked in combat even when the client's secure code

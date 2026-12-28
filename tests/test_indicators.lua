@@ -31,16 +31,16 @@ local s1, s2 = slots(heals).s1, slots(heals).s2
 eq(count(slots(heals)), 3, "one slot per spell (Renew, Shield, Prayer of Mending): 1 button each")
 local pom = slots(heals).s3
 eq(pom.filter, "HELPFUL|PLAYER", "only my Prayer of Mending")
-local pomIds = pom.spec.candidateFilters.includeSpellIDs
+local pomIds = pom.candidateFilters.includeSpellIDs
 check(pomIds[401877] and pomIds[1240848] and pomIds[1240849],
     "Prayer of Mending matches the buff it leaves (not the cast's IDs alone), every rank")
 check(pom.frame.grf and pom.frame.grf.count, "its charges show as the stack count")
 eq(s1.filter, "HELPFUL|PLAYER", "only my Renew")
 eq(s2.filter, "HELPFUL|PLAYER", "only my Shield")
-local renew = s1.spec.candidateFilters.includeSpellIDs
+local renew = s1.candidateFilters.includeSpellIDs
 eq(count(renew), 10, "every Renew rank is matched")
 check(renew[139] and renew[25315], "lowest and highest Renew ranks")
-check(slots(heals).s2.spec.candidateFilters.includeSpellIDs[10901], "the top Shield rank")
+check(slots(heals).s2.candidateFilters.includeSpellIDs[10901], "the top Shield rank")
 local pt1, pt2 = s1.frame._points[1], s2.frame._points[1]
 eq(pt1[1] .. " " .. pt1[4] .. " " .. pt1[5], "TOPRIGHT -3 -7", "Renew in the corner")
 eq(pt2[1] .. " " .. pt2[4] .. " " .. pt2[5], "TOPRIGHT -17 -7", "Shield next to it, growing left")
@@ -88,8 +88,8 @@ local deb = entries(p1).debuffs
 eq(deb.c._groups.grf_debuffs.filter, "HARMFUL", "every debuff")
 local seq = table.concat(deb.c._seq, ",")
 check(seq:find("AddAuraGroup") < seq:find("SetUnit"), "AddAuraGroup before SetUnit (" .. seq .. ")")
-eq(deb.c._modelUnit, "party1", "the row follows its tile")
-eq(heals.c._modelUnit, "party1", "my heals follow the tile")
+eq(deb.c._unit, "party1", "the row follows its tile")
+eq(heals.c._unit, "party1", "my heals follow the tile")
 local first = deb.c._groups.grf_debuffs.frames[1]   -- built by AddAuraGroup, before e.ind exists
 check(first.grf and not first.grf.timer._shown, "debuff buttons show no timer text, the first batch included")
 eq(first._mouse, false, "debuff buttons don't take the mouse")
@@ -101,8 +101,8 @@ eq(count(entries(pet)), 2, "a pet tile gets two indicators")
 check(entries(pet).myheals and entries(pet).debuffs, "(my heals and the debuff row)")
 check(not entries(pet).received, "no Received on a pet: it would sit over the debuff row")
 check(slots(entries(pet).myheals).s1.filter:find("|PLAYER", 1, true), "only mine on a pet too")
-eq(entries(pet).debuffs.c._groups.grf_debuffs.spec.maxFrameCount, GRF.Indicators.PET_DEBUFFS, "a pet's debuff row is capped")
-eq(deb.c._groups.grf_debuffs.spec.maxFrameCount, 3, "a player's row keeps its max")
+eq(entries(pet).debuffs.c._groups.grf_debuffs.maxFrameCount, GRF.Indicators.PET_DEBUFFS, "a pet's debuff row is capped")
+eq(deb.c._groups.grf_debuffs.maxFrameCount, 3, "a player's row keeps its max")
 check(find("debuffs").max == 3, "the saved setup is untouched")
 -- A pet tile shows the heal spots that fit beside its short debuff row, at
 -- its width: a priest's third heal (Prayer of Mending) would reach x 21 over
@@ -150,10 +150,10 @@ do
 end
 -- Edits reach pets through the cap: a smaller max as is, a larger one capped.
 GRF.Settings.EditIndicator(find("debuffs"), "max", 1); flush()
-eq(entries(pet).debuffs.c._groups.grf_debuffs.spec.maxFrameCount, 1, "a max under the cap reaches the pet")
+eq(entries(pet).debuffs.c._groups.grf_debuffs.maxFrameCount, 1, "a max under the cap reaches the pet")
 GRF.Settings.EditIndicator(find("debuffs"), "max", 5); flush()
-eq(entries(pet).debuffs.c._groups.grf_debuffs.spec.maxFrameCount, GRF.Indicators.PET_DEBUFFS, "a larger one is capped")
-eq(deb.c._groups.grf_debuffs.spec.maxFrameCount, 5, "while the player's row takes it")
+eq(entries(pet).debuffs.c._groups.grf_debuffs.maxFrameCount, GRF.Indicators.PET_DEBUFFS, "a larger one is capped")
+eq(deb.c._groups.grf_debuffs.maxFrameCount, 5, "while the player's row takes it")
 GRF.Settings.EditIndicator(find("debuffs"), "max", 3); flush()
 
 -- Weakened Soul by ID can't be matched (ContextuallySecret, measured): the
@@ -203,7 +203,7 @@ Ind.Apply()
 eq(entries(p1).externals.c, recC, "a new indicator reuses the parked container")
 check(recC._shown and slots(rec).s1.enabled, "shown and on again")
 eq(slots(rec).s2.enabled, false, "its extra slots stay off")
-eq(recC._modelUnit, "party1", "re-bound to the tile's unit")
+eq(recC._unit, "party1", "re-bound to the tile's unit")
 
 -- In combat nothing is built or resized: the change waits for combat's end.
 WoW.combat = true
@@ -223,8 +223,8 @@ raid(12)
 WoW.layoutHeaders()
 WoW.fire("GROUP_ROSTER_UPDATE"); flush()
 local r7 = childFor("raid7")
-eq(entries(r7).myheals.c._modelUnit, "raid7", "my heals moved to the new unit in combat")
-eq(entries(r7).received.c._modelUnit, "raid7", "received too")
+eq(entries(r7).myheals.c._unit, "raid7", "my heals moved to the new unit in combat")
+eq(entries(r7).received.c._unit, "raid7", "received too")
 WoW.leaveCombat()
 
 -- One failing tile costs no other.
@@ -323,8 +323,8 @@ check(type(find("received").color) == "table", "(colour filled)")
 local fresh = Ind._test.newContainer(q1, { key = "d2", kind = "debuffs", builtin = true, filter = "dispellable",
     max = 5, size = 16, anchor = "BOTTOMLEFT", x = 4, y = 4 })
 local dg = fresh.c._groups.grf_debuffs
-eq(dg.spec.maxFrameCount, 5, "the row's max comes from its indicator")
-eq(dg.spec.layout.elementWidth, 16, "its size too")
+eq(dg.maxFrameCount, 5, "the row's max comes from its indicator")
+eq(dg.layout.elementWidth, 16, "its size too")
 eq(dg.filter, "HARMFUL|RAID", "and its filter")
 eq(dg.frames[1]._width, 16, "the first batch of buttons is built at that size")
 fresh.c:Hide()
@@ -357,7 +357,7 @@ Ind.Apply()
 eq(GRF.paintFailures["aura slot"], nil, "the next apply doesn't re-add the key")
 eq(GRF.paintFailures["indicator myheals"], nil, "(nor fail the indicator)")
 eq(qh.slots, 4, "the slot is adopted")
-check(slots(qh).s4.spec.candidateFilters.includeSpellIDs[25299], "and given its spell's ranks")
+check(slots(qh).s4.candidateFilters.includeSpellIDs[25299], "and given its spell's ranks")
 table.remove(find("myheals").spells)
 
 -- /grf ind keeps the key's case.

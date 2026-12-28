@@ -81,13 +81,14 @@ rawset(_G, "C_Spell", { GetSpellName = function() return "Renew" end, GetSpellSu
 rawset(_G, "C_SpellBook", { IsSpellKnown = function() return true end })
 Enum.SpellBookSpellBank = { Player = 0 }
 rawset(_G, "GetBindingAction", function() return nil end)
-rawset(_G, "SetOverrideBindingClick", function() end)
-rawset(_G, "ClearOverrideBindings", function() end)
 rawset(_G, "GetModifiedClick", function() return "ALT" end)
 GRF.ClickCast.Set("shift-1", true, 139)
+GRF.ClickCast.Set("F", false, 139)
 flush()
 eq(wolf:GetAttribute("shift-spell1"), "Renew", "a mouse binding works on a pet's tile")
-check(wolf._wraps and wolf._wraps.OnEnter, "and a pet's tile takes the hover keys")
+WoW.enter(wolf)
+eq(WoW.overrideBindings.F and WoW.overrideBindings.F.owner, wolf, "and a pet's tile takes the hover keys")
+WoW.leave(wolf)
 
 -- Per role: the caster role doesn't show pets unless asked.
 GRF.Settings.SetRole("caster")

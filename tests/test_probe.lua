@@ -138,14 +138,15 @@ local hots = T.P.indByKey.RP_IND_HOTS
 local frames = { { IsShown = function() return WoW.Secret("shown") end },
                  { IsShown = function() return WoW.Secret("shown") end },
                  { IsShown = function() return false end } }
+local realCount, realFrame = hots.GetAuraGroupFrameCount, hots.GetAuraGroupFrame
 hots.GetAuraGroupFrameCount = function() return #frames end
 hots.GetAuraGroupFrame = function(_, _, i) return frames[i] end
 rprobe("ind state")
 check(consoleHas("state 1: 3 buttons: 0 shown, 1 hidden, 2 unknown"), "secret reads count as unknown, a plain false as hidden")
-hots.GetAuraGroupFrameCount, hots.GetAuraGroupFrame = nil, nil
+hots.GetAuraGroupFrameCount, hots.GetAuraGroupFrame = realCount, realFrame
 
 -- The button look the client would apply (initializeFrame).
-local button = CreateFrame("Button", nil, UIParent)
+local button = CreateFrame("AuraButton", nil, UIParent, "CustomAuraButtonTemplate")
 T.indButton(16, 30, { 1, 0, 0 }, UIParent)(button)
 T.indButton(16)(button)
 eq(failures() - before, 0, "the probe button initialiser runs cleanly")

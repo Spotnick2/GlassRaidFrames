@@ -177,11 +177,9 @@ check(dc and dc._groups and dc._groups.grf_debuffs, "each tile has a debuff row"
 eq(dc._groups.grf_debuffs.filter, "HARMFUL", "the row shows debuffs")
 local seq = table.concat(dc._seq, ",")
 check(seq:find("^AddAuraGroup,SetUnit,UpdateAllAuras"), "AddAuraGroup before SetUnit (" .. seq .. ")")
-eq(dc._modelUnit, "party1", "the row follows its tile's unit")
+eq(dc._unit, "party1", "the row follows its tile's unit")
 -- The client builds aura buttons with initializeFrame: they never take the mouse.
-local ab = CreateFrame("Button", nil, dc)
-dc._groups.grf_debuffs.spec.initializeFrame(ab)
-eq(ab._mouse, false, "aura buttons don't take the mouse")
+eq(dc._groups.grf_debuffs.frames[1]._mouse, false, "aura buttons don't take the mouse")
 check(WoW.methodsCalled["Button:EnableMouse"], "aura buttons are made click-through")
 
 -- Conversion to a raid IN COMBAT: the header reassigns, the frames follow,
@@ -195,7 +193,7 @@ eq(#WoW.blocked, 0, "a combat conversion touches nothing protected (" .. table.c
 local r7 = childFor("raid7")
 check(r7 and r7:GetParent() == H.headers[2], "raid7 (group 2) sits in header 2")
 eq(r7.nameText._text, "Raider", "its name is painted in combat")
-eq(r7.grfInd.byKey.debuffs.c._modelUnit, "raid7", "its debuff row moved to the new unit in combat")
+eq(r7.grfInd.byKey.debuffs.c._unit, "raid7", "its debuff row moved to the new unit in combat")
 eq(childFor("party1"), nil, "party tokens are gone in the raid")
 eq(GRF.Engine._test.framesByUnit.party1[p1], nil, "the engine forgot the old unit")
 
@@ -262,7 +260,7 @@ eq(rebuilds(), base + 5, "hidden, then the same token back: rebound")
 WoW.units.raid8.guid = "GUID-third"
 reset("raid8")
 eq(rebuilds(), base + 6, "the same person under a new token: rebound")
-eq(rc._modelUnit, "raid8", "to the new token")
+eq(rc._unit, "raid8", "to the new token")
 eq(r7.grfInd.rebinds - binds0, 6, "rebinds counts them")
 -- RaidProbe's counter counts only the rebinds that reached a container
 -- (Codex on #121): a tile with every indicator off has none to rebuild.
@@ -273,17 +271,20 @@ eq(r7.grfInd.rebinds - binds0, 6, "a tile with no active container counts no reb
 eq(r7.grfInd.unit, "raid7", "but records its new binding")
 r7.grfInd.byKey = held
 local function refuse() error("refused") end
-local containers = 0
-for _, e in pairs(held) do e.c.UpdateAllAuras = refuse; containers = containers + 1 end
+local containers, real = 0, {}
+for key, e in pairs(held) do
+    real[key], e.c.UpdateAllAuras = e.c.UpdateAllAuras, refuse
+    containers = containers + 1
+end
 check(containers > 1, "the tile has several containers")
 reset("raid8")
 eq(r7.grfInd.rebinds - binds0, 6, "a rebuild every container refused counts no rebind")
 check(GRF.paintFailures["aura refresh"], "and is recorded as a failure")
 local key1 = next(held)
-for key, e in pairs(held) do if key ~= key1 then e.c.UpdateAllAuras = nil end end
+for key, e in pairs(held) do if key ~= key1 then e.c.UpdateAllAuras = real[key] end end
 reset("raid7")
 eq(r7.grfInd.rebinds - binds0, 7, "a rebuild one container took counts once")
-held[key1].c.UpdateAllAuras = nil
+held[key1].c.UpdateAllAuras = real[key1]
 GRF.paintFailures["aura refresh"] = nil
 GRF.failureDetail["aura refresh"] = nil
 reset("raid8")
