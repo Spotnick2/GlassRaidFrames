@@ -56,7 +56,15 @@ local b3 = { L.partyPets[3]:GetPoint(1) }
 check(b3[1] == "TOP" and b3[2] == L.cells[3] and b3[3] == "BOTTOM" and b3[5] == -6, "partypet2 under the third cell")
 eq(L.partyPets[3]:GetAttribute("unit"), "partypet2", "with its unit")
 check(WoW.unitWatch[L.partyPets[5]], "party pets are unit-watched")
-eq(WoW.stateDrivers[L.holder] and WoW.stateDrivers[L.holder][2], "hide", "pets off: the holder's driver hides it")
+-- The holder's driver, and whether the holder shows once the client has
+-- evaluated it (its manager runs every 0.2 s).
+local function holderDriver()
+    WoW.tick(0.2)
+    return WoW.stateDrivers[L.holder] and WoW.stateDrivers[L.holder]["state-visibility"], L.holder:IsShown()
+end
+local driver, shown = holderDriver()
+eq(driver, "hide", "pets off: the holder's driver hides it")
+eq(shown, false, "(and it is hidden)")
 check(not L.pets._shown, "pets off: the raid-pet header is hidden")
 check(next(GRF.Engine._test.framesByUnit.pet or {}) == nil, "pets off: nothing paints 'pet'")
 
@@ -86,13 +94,33 @@ check(GRF.LayoutState() ~= GRF.LayoutState(), "LayoutState is a fresh table each
 
 -- Pets on: the party's row under the cells; the driver by show-solo.
 GRF.Settings.SetShowPets(true)
-eq(WoW.stateDrivers[L.holder][2], Lay.DRIVER_NO_SOLO, "the row with pets: no lone pet solo")
+driver, shown = holderDriver()
+eq(driver, Lay.DRIVER_NO_SOLO, "the row with pets: no lone pet solo")
+eq(shown, true, "in a party the pets' holder shows")
+local mate = WoW.units.party1
+WoW.units.party1 = nil
+driver, shown = holderDriver()
+eq(shown, false, "alone it hides, by the driver's own condition")
+WoW.units.party1 = mate
 check(GRF.Engine._test.framesByUnit.pet and GRF.Engine._test.framesByUnit.pet[L.partyPets[1]],
     "pets on: your pet's button is painted")
 s = GRF.LayoutState()
 check(near(s.b, 152 + 68 - 36) and near(s.h, 36 + 60), "the union covers the pet row: " .. s.b .. " " .. s.h)
 GRF.Settings.SetShowSolo(true)
-eq(WoW.stateDrivers[L.holder][2], "[@raid1,exists] hide; show", "show-solo on: the measured driver")
+driver, shown = holderDriver()
+eq(driver, "[@raid1,exists] hide; show", "show-solo on: the measured driver")
+eq(shown, true, "still shown")
+WoW.units.party1 = nil
+driver, shown = holderDriver()
+eq(shown, true, "alone too")
+WoW.units.party1 = mate
+WoW.combat = true
+WoW.units.raid1 = mate
+driver, shown = holderDriver()
+eq(shown, false, "a raid formed in combat hides it, before the addon can switch the driver")
+WoW.units.raid1 = nil
+WoW.combat = false
+holderDriver()
 eq(L.headers[1]:GetAttribute("showSolo"), true, "and the header shows you solo")
 check(L.pets._shown, "the raid-pet header is shown")
 
@@ -109,7 +137,9 @@ end
 eq(L.headers[1]:GetAttribute("point"), "TOP", "point TOP")
 pp = { L.pets:GetPoint(1) }
 check(pp[2] == L.headers[2] and pp[3] == "TOPRIGHT", "raid pets right of the last group in use")
-eq(WoW.stateDrivers[L.holder][2], "hide", "the columns: the party pets' driver says hide")
+driver, shown = holderDriver()
+eq(driver, "hide", "the columns: the party pets' driver says hide")
+eq(shown, false, "(and the holder is hidden)")
 s = GRF.LayoutState()
 check(near(s.base, 152) and near(s.top, 152 + 324), "on the baseline, 5 rows: " .. s.top)
 check(near(s.w, 198 + 6 + 64) and near(s.l, 960 - 134), "198 of grid + one reserved pet column, centred: " .. s.w)

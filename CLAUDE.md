@@ -845,9 +845,12 @@ stub does more than mock:
 - It records any **insecure** touch of a protected frame in combat in `WoW.blocked`: the kit's
   list plus the methods in `WoW.PROTECTED_METHODS`, taken from the 70532 API docs'
   `IsProtectedFunction` flags (`test_protected.lua` checks the list against the `wow-ui-source`
-  clone), and `SetAttribute` (not flagged, measured to do nothing in combat). The state-driver, unit-watch and
-  override-binding APIs are refused to insecure code in combat too, whatever the target frame;
-  the SecureHandler API errors in combat for anyone, as the client's does.
+  clone), and `SetAttribute` (not flagged, measured to do nothing in combat). The state-driver, unit-watch,
+  override-binding and SecureHandler APIs are refused to insecure code in combat too, whatever
+  the target frame (the kit's `WoW.apiRefused`).
+- The kit **runs** the secure parts: `WoW.enter(tile)` / `WoW.leave(tile)` run the hover wraps,
+  and the keys bound are in `WoW.overrideBindings`. The party pets' state driver is evaluated on
+  `WoW.tick(0.2)`, with `[exists]` read from the stub's units.
 - Every handler the addon sets or hooks runs with `WoW.secureCode` off, whoever fired it: the
   client's header code setting a child's unit fires our `OnAttributeChanged` hook as insecure
   code, so a protected touch there shows in `WoW.blocked` under the client-header tests too.
@@ -862,8 +865,8 @@ stub does more than mock:
 - `UnitName` returns the first name and the surname (the unit field `name` holds
   "First Surname"); `GetUnitName` returns the whole.
 - `test_methods.lua` exercises the addon, then `Kit.checkMethods` checks each recorded
-  `Type:Method` exists on that widget type in the pinned build; the aura container's mixin
-  methods are allowed one by one, each citing Blizzard's source.
+  `Type:Method` exists on that widget type in the pinned build. The aura container is the kit's
+  template; the mixin methods it lacks are allowed one by one, each citing Blizzard's source.
 - `WoW.fireAllRegistered(WoW.modelledUnits())` fires every registered event once per modelled
   unit and once for `"player"` (the kit's, WowTestKit #94). Pass the units: the engine registers
   its unit events plainly, and without them its handler gets no unit and paints nothing.

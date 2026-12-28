@@ -15,9 +15,9 @@
 --   kit's refusals skip it, and it reads plain values where the addon would
 --   get secrets.
 -- - PROTECTED: the kit's list plus the 70532 API docs' IsProtectedFunction
---   methods this addon can reach (WoW.PROTECTED_METHODS, test_protected.lua);
---   the state-driver, unit-watch and override-binding APIs are refused to
---   insecure code in combat; the SecureHandler API errors in combat.
+--   methods this addon can reach (WoW.PROTECTED_METHODS, test_protected.lua).
+--   The kit refuses the state-driver, override-binding and SecureHandler APIs
+--   to insecure code in combat, and this file the unit watch.
 -- - COMBAT order: WoW.enterCombat() turns the lockdown on BEFORE
 --   PLAYER_REGEN_DISABLED reaches a handler (Retail's order; FOREVER-PROBE
 --   item 18.1 measures it here), WoW.leaveCombat() off before PLAYER_REGEN_ENABLED.
@@ -36,8 +36,6 @@ WoW.IsSecret = issecretvalue
 table.insert(WoW.onReset, function()
     WoW.auraSecrecy = {}
     WoW.unitWatch = {}
-    WoW.stateDrivers = {}   -- frame -> { state, values } (RegisterStateDriver)
-    WoW.secureCode = false   -- true only while the client's own header code runs
     WoW.shift = false
     WoW.alt = false
     WoW.secretFields = {}     -- field -> true: that unit field comes back secret for every unit
@@ -82,18 +80,6 @@ end
 -- Widgets: what the tests lean on beyond the kit
 --------------------------------------------------------------------------------
 
--- The client's own secure code (the header's) may change a protected frame
--- in combat: the kit's refusal skips it. The kit's Show, Hide, SetPoint,
--- ClearAllPoints, SetAllPoints and SetAttribute refuse again with the kit's
--- own check, which knows nothing of WoW.secureCode, so they are given again
--- below without it (the dispatch has already refused an insecure call; the
--- kit's MIGRATING, "Protected frames").
-local kitRefused = WoW.refused
-function WoW.refused(w, what)
-    if WoW.secureCode then return false end
-    return kitRefused(w, what)
-end
-
 -- The widget methods the client refuses to insecure code on a protected frame
 -- in combat: those the addon or its templates can reach that the 70532
 -- generated API docs flag IsProtectedFunction
@@ -113,29 +99,6 @@ WoW.PROTECTED_METHODS = { "Show", "Hide", "SetShown", "SetParent", "SetPoint", "
     "EnableMouse", "EnableMouseWheel", "EnableKeyboard", "Raise", "Lower", "SetID", "StartMoving", "StartSizing",
     "StopMovingOrSizing", "RegisterForClicks", "Enable", "Disable", "SetEnabled", "ClearAttribute", "ClearAttributes" }
 for _, name in ipairs(WoW.PROTECTED_METHODS) do WoW.PROTECTED[name] = true end
-
--- The FrameXML APIs that set attributes on the protected
--- SecureStateDriverManager (SecureStateDriver.lua:8-50) and the protected
--- override-binding functions: an insecure call in combat is refused and
--- recorded; the client's own secure code (restricted handles) may still call
--- them. For the bindings this is the harness's assumption until FOREVER-PROBE
--- item 18.8 measures it.
-local function secureApi(name)
-    if WoW.combat and not WoW.secureCode then
-        table.insert(WoW.blocked, name)
-        return false
-    end
-    return true
-end
-
--- The public SecureHandler API (SecureHandlers.lua:427-439): its API frame
--- checks InCombatLockdown() with no exemption for anyone, and errors.
-local function handlerApi(name)
-    if WoW.combat then
-        table.insert(WoW.blocked, name)
-        error("Cannot use SecureHandlers API during combat")
-    end
-end
 
 -- The tests and the header model read a frame's attributes directly (w._attrs).
 local kitCreateFrame = CreateFrame
@@ -157,29 +120,6 @@ end
 WoW.templates.SecureGroupHeaderTemplate = function(w) header(w, false) end
 WoW.templates.SecureGroupPetHeaderTemplate = function(w) header(w, true) end
 
--- Visibility. Show and Hide as the kit's (scripts down the tree, on a change),
--- without the kit's own refusal (above).
-function Methods.Show(w) WoW.setShown(w, true) end
-function Methods.Hide(w) WoW.setShown(w, false) end
--- WowTestKit #140: the kit's SetPoint and ClearAllPoints refuse again with
--- its local check, which skips our WoW.refused, so the client's own header
--- code would be refused in combat: given again here without it. A point
--- already set is replaced, as the client and the kit do (SetAllPoints's
--- { "ALL", rel } is one point).
-local function dropPoint(w, point)
-    for i = #w._points, 1, -1 do
-        if w._points[i][1] == point then table.remove(w._points, i) end
-    end
-end
-function Methods.SetPoint(w, point, ...)
-    dropPoint(w, point)
-    table.insert(w._points, { point, ... })
-end
-function Methods.ClearAllPoints(w) w._points = {} end
-function Methods.SetAllPoints(w, rel)
-    dropPoint(w, "ALL")
-    table.insert(w._points, { "ALL", rel })
-end
 -- The kit's, plus where a drag "left" the frame: the movers' tests read the
 -- position. A resize doesn't move it.
 function Methods.StopMovingOrSizing(w)
@@ -280,64 +220,41 @@ function Methods.SetClipsChildren(w, v) w._clips = v end
 function Methods.SetMinMaxValues(b, lo, hi, interp) b._min, b._max, b._minMaxInterp = lo, hi, interp end
 function Methods.SetTimerDuration(b, d, interp, dir) b._timer = { duration = d, interp = interp, dir = dir } end
 
--- PlayerModel (and the aura container: both take a unit).
-local function seq(w, what) w._seq = w._seq or {}; table.insert(w._seq, what) end
-function Methods.SetUnit(m, unit) m._modelUnit = unit; seq(m, "SetUnit"); return true end
+-- PlayerModel.
+function Methods.SetUnit(m, unit) m._modelUnit = unit; return true end
 function Methods.ClearModel(m) m._modelUnit = nil end
 
--- Blizzard's managed aura container (Blizzard_AuraContainer; not in the API
--- dump, shipped by DinoUF on Forever). It records its groups and, as the
--- client does, builds a first batch of 10 buttons at once, running
--- initializeFrame on each (FrameCreationBatchSize, CreateFrameBatch).
--- WowTestKit #141: the kit's own CustomAuraContainerTemplate sets slot and
--- unit methods on the frame, which win over these, and has no aura groups. The addon's debuff row
--- is a group, and the tests read this model (groups, slots' specs, the call
--- order), so ours replaces the kit's: the methods below do the work.
-WoW.templates.CustomAuraContainerTemplate = function() end
-function Methods.AddAuraGroup(c, name, filter, spec)
-    c._groups = c._groups or {}
-    local g = { filter = filter, spec = spec, frames = {} }
-    c._groups[name] = g
-    seq(c, "AddAuraGroup")
-    for i = 1, 10 do
-        local frame = WoW.newWidget("Button", c)
-        g.frames[i] = frame
-        if spec and spec.initializeFrame then spec.initializeFrame(frame) end
+-- Blizzard's managed aura container (Blizzard_AuraContainer): the kit's
+-- CustomAuraContainerTemplate (c._groups, c._slots, c._unit), plus:
+-- - c._seq, the addon's own calls of the SEQ methods in their order: the group
+--   must be added before the unit is set. A refresh the container makes
+--   itself, inside any of its methods, isn't in it;
+-- - a slot built in combat is recorded as blocked: the client locks the
+--   buttons while auras are secret.
+local SEQ = { AddAuraGroup = true, AddAuraSlot = true, SetUnit = true, UpdateAllAuras = true }
+local kitContainer = WoW.templates.CustomAuraContainerTemplate
+WoW.templates.CustomAuraContainerTemplate = function(c)
+    kitContainer(c)
+    c._seq = {}
+    local inside = false
+    local methods = {}
+    for name, fn in pairs(c) do if type(fn) == "function" then methods[name] = fn end end
+    for name, fn in pairs(methods) do
+        rawset(c, name, function(...)
+            if inside then return fn(...) end
+            if SEQ[name] then table.insert(c._seq, name) end
+            if name == "AddAuraSlot" and WoW.combat then table.insert(WoW.blocked, name) end
+            inside = true
+            local ok, r = WoW.rawpcall(fn, ...)
+            inside = false
+            if not ok then error(r, 0) end
+            return r
+        end)
     end
 end
-function Methods.UpdateAllAuras(c) c._refreshes = (c._refreshes or 0) + 1; seq(c, "UpdateAllAuras") end
--- Slots: the client builds the slot's one button at once and runs
--- initializeFrame on it (Blizzard_CustomAuraContainer.lua AddAuraSlot). Keys
--- can't be reused. Building in combat is recorded as blocked: the buttons
--- are locked while auras are secret.
-function Methods.AddAuraSlot(c, key, filter, spec)
-    c._slots = c._slots or {}
-    assert(not c._slots[key], "aura slot '" .. tostring(key) .. "' already exists")
-    if WoW.combat then table.insert(WoW.blocked, "AddAuraSlot") end
-    local frame = WoW.newWidget("Button", c)
-    c._slots[key] = { filter = filter, spec = spec, enabled = true, frame = frame }
-    seq(c, "AddAuraSlot")
-    if spec and spec.initializeFrame then spec.initializeFrame(frame) end
-    return frame
-end
-local function slot(c, key) return assert(c._slots and c._slots[key], "no aura slot '" .. tostring(key) .. "'") end
-function Methods.GetAuraSlotFrame(c, key) return c._slots and c._slots[key] and c._slots[key].frame end
-function Methods.SetAuraSlotEnabled(c, key, on)
-    assert(type(on) == "boolean", "enabled must be a boolean.")
-    slot(c, key).enabled = on
-end
-function Methods.SetAuraSlotFilterString(c, key, filter) slot(c, key).filter = filter end
-function Methods.SetAuraSlotCandidateFilters(c, key, cf) slot(c, key).spec.candidateFilters = cf end
-local function group(c, key) return assert(c._groups and c._groups[key], "no aura group '" .. tostring(key) .. "'") end
-function Methods.SetAuraGroupFilterString(c, key, filter) group(c, key).filter = filter end
-function Methods.SetAuraGroupMaxFrameCount(c, key, n) group(c, key).spec.maxFrameCount = n end
-function Methods.SetAuraGroupLayout(c, key, layout) group(c, key).spec.layout = layout end
-function Methods.SetAuraGroupEnabled(c, key, on) group(c, key).enabled = on end
-function Methods.GetAuraGroupFrameCount(c, key) return #group(c, key).frames end
-function Methods.GetAuraGroupFrame(c, key, i) return group(c, key).frames[i] end
+-- Mixin methods the kit's templates don't have.
 function Methods.SetFlowLayoutAnchorPoint(c, point) c._flowAnchor = point end
 function Methods.SetFlowLayoutGrowthDirection(c, h, v) c._flowGrowth = { h, v } end
-function Methods.SetIcon(b, t) b._icon = t end
 function Methods.SetDurationCooldown(b, cd) b._cooldown = cd end
 function Methods.SetDurationText(b, fs) b._durationText = fs end
 function Methods.SetApplicationCount(b, fs) b._countText = fs end
@@ -364,58 +281,18 @@ function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 function GetBuildInfo() return "1.60.1", "70338", "Sep 23 2026", 16001 end
 function IsShiftKeyDown() return WoW.shift end
 function IsAltKeyDown() return WoW.alt == true end
--- WowTestKit #140: the kit's state drivers (#77) refuse on WoW.combat alone,
--- ignoring WoW.secureCode, and they're evaluated, where these tests set the
--- holder's visibility themselves: kept until this repo moves to the kit's
--- model. FrameXML's SecureStateDriver.lua: recorded, not evaluated; refused
--- to insecure code in combat (secureApi above).
-function RegisterUnitWatch(frame) if secureApi("RegisterUnitWatch") then WoW.unitWatch[frame] = true end end
+-- The kit's state drivers are evaluated: the party pets' holder is shown and
+-- hidden by its driver's own conditions ([@raid1,exists], [@party1,exists]).
+WoW.CONDITIONS.exists = function(_, unit) return UnitExists(unit or "target") end
+-- The client's unit watch (SecureStateDriver.lua), which the kit doesn't
+-- model: recorded, and run by WoW.applyUnitWatch. Refused to insecure code in
+-- combat, as the kit's drivers are.
+function RegisterUnitWatch(frame)
+    if not WoW.apiRefused("RegisterUnitWatch") then WoW.unitWatch[frame] = true end
+end
 function UnregisterUnitWatch(frame)
-    if secureApi("UnregisterUnitWatch") then WoW.unitWatch[frame] = nil; frame._unwatched = true end
+    if not WoW.apiRefused("UnregisterUnitWatch") then WoW.unitWatch[frame] = nil; frame._unwatched = true end
 end
-function RegisterStateDriver(frame, state, values)
-    if secureApi("RegisterStateDriver") then WoW.stateDrivers[frame] = { state, values } end
-end
-function UnregisterStateDriver(frame, state) if secureApi("UnregisterStateDriver") then WoW.stateDrivers[frame] = nil end end
-function RegisterAttributeDriver(frame, attribute, values)
-    if secureApi("RegisterAttributeDriver") then WoW.stateDrivers[frame] = { attribute, values } end
-end
-function UnregisterAttributeDriver(frame, attribute)
-    if secureApi("UnregisterAttributeDriver") then WoW.stateDrivers[frame] = nil end
-end
--- Blizzard_RestrictedAddOnEnvironment/SecureHandlers.lua:602. The snippet is
--- recorded, not run: a test runs it with its own handle stubs. In combat the
--- API errors for anyone (handlerApi above).
--- WowTestKit #93: the kit wraps OnEnter, OnLeave and OnHide now and runs the
--- snippets, but the tests read
--- these records (frame._wraps, _executed, _refs): moving them to the kit's
--- WoW.enter / WoW.leave and WoW.overrideBindings is this repo's own change
--- (#99). The kit also records a call in combat where this one errors.
-function SecureHandlerWrapScript(frame, script, header, preBody, postBody)
-    handlerApi("SecureHandlerWrapScript")
-    assert(type(script) == "string" and type(preBody) == "string", "Invalid wrap")
-    assert(header and header._protected, "Header frame must be explicitly protected")
-    frame._wraps = frame._wraps or {}
-    frame._wraps[script] = { header = header, pre = preBody, post = postBody }
-end
-function SecureHandlerExecute(frame, body)
-    handlerApi("SecureHandlerExecute")
-    assert(type(body) == "string", "Invalid snippet body")
-    frame._executed = frame._executed or {}
-    table.insert(frame._executed, body)
-end
-function SecureHandlerSetFrameRef(frame, label, ref)
-    handlerApi("SecureHandlerSetFrameRef")
-    frame._refs = frame._refs or {}
-    frame._refs[label] = ref
-end
-
--- In the dump's _G walk, protected: refused to insecure code in combat
--- (secureApi). ClearOverrideBindings drops every override binding `owner`
--- holds; SetOverrideBindingClick binds `key` to click the named button.
-function ClearOverrideBindings(owner) secureApi("ClearOverrideBindings") end
-function SetOverrideBindingClick(owner, isPriority, key, buttonName, mouseClick) secureApi("SetOverrideBindingClick") end
-function SetOverrideBinding(owner, isPriority, key, command) secureApi("SetOverrideBinding") end
 
 -- Blizzard's own unit frames: secure (protected) buttons under UIParent,
 -- watched by the client. EditModeManagerFrame stays absent unless a test

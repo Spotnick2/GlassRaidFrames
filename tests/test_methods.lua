@@ -3,9 +3,7 @@
 --
 -- A method the build lacks reads as nil on the stub's widgets, but one the
 -- stub implements answers on any type: so the exercise below runs the addon
--- as widely as is cheap, then every recorded "Type:Method" is checked. An
--- AuraContainer is an XML intrinsic, so the kit makes it a Frame and records
--- its calls there (WowTestKit #85).
+-- as widely as is cheap, then every recorded "Type:Method" is checked.
 dofile("tests/wow_stubs.lua")
 dofile("tests/harness.lua")
 
@@ -94,44 +92,24 @@ GlassRaidFrames.Layout.Apply()
 WoW.tick(1)
 
 -- Methods the dump cannot list: Blizzard_AuraContainer is a load-on-demand
--- Blizzard addon the dump did not capture, so neither its widget type nor
--- the methods of the buttons it creates are in the build's lists. Each is a
--- mixin method in Forever's own source (wow-ui-source, forever branch,
--- 70959; Blizzard_AuraContainer.xml:5 declares AuraContainer an intrinsic
--- Frame); GlassUnitFrames and DinoUnitFrames call them in game, and the
--- probe built these containers (FOREVER-PROBE items 1, 7 and 10). Keep this
--- list exact: anything else missing from the build still fails. The kit
--- records an intrinsic's calls on its base type, so the container's are
--- allowed on Frame (WowTestKit #85): a plain Frame calling one would pass
--- too, which only an aura container does in this addon. WowTestKit #141
--- asks for allow keys by intrinsic.
+-- Blizzard addon the dump did not capture. Most are on the kit's own
+-- templates, set on the frame, so they aren't widget calls and one that
+-- doesn't exist fails where it's called. The others are mixin methods in
+-- Forever's own source (wow-ui-source, forever branch, 70959), allowed on
+-- the XML intrinsics that have them only (WowTestKit #141). Keep this list
+-- exact: anything else missing from the build still fails.
 local SRC = "Interface/AddOns/Blizzard_AuraContainer/"
 local allow = {
-    ["Frame:SetUnit"] = SRC .. "Blizzard_AuraContainer.lua:40 (AuraContainerSharedMixin)",
-    ["Frame:UpdateAllAuras"] = SRC .. "Blizzard_AuraContainer.lua:50 (AuraContainerSharedMixin)",
-    ["Frame:SetFlowLayoutAnchorPoint"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:19",
-    ["Frame:SetFlowLayoutGrowthDirection"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:31",
-    ["Frame:AddAuraGroup"] = SRC .. "Blizzard_CustomAuraContainer.lua:286 (CustomAuraContainerSharedMixin)",
-    ["Frame:GetAuraGroupFrame"] = SRC .. "Blizzard_CustomAuraContainer.lua:335",
-    ["Frame:GetAuraGroupFrameCount"] = SRC .. "Blizzard_CustomAuraContainer.lua:348",
-    ["Frame:SetAuraGroupEnabled"] = SRC .. "Blizzard_CustomAuraContainer.lua:363",
-    ["Frame:SetAuraGroupFilterString"] = SRC .. "Blizzard_CustomAuraContainer.lua:370",
-    ["Frame:SetAuraGroupMaxFrameCount"] = SRC .. "Blizzard_CustomAuraContainer.lua:381",
-    ["Frame:SetAuraGroupLayout"] = SRC .. "Blizzard_CustomAuraContainer.lua:409",
-    ["Frame:AddAuraSlot"] = SRC .. "Blizzard_CustomAuraContainer.lua:417",
-    ["Frame:GetAuraSlotFrame"] = SRC .. "Blizzard_CustomAuraContainer.lua:441",
-    ["Frame:SetAuraSlotEnabled"] = SRC .. "Blizzard_CustomAuraContainer.lua:452",
-    ["Frame:SetAuraSlotFilterString"] = SRC .. "Blizzard_CustomAuraContainer.lua:459",
-    ["Frame:SetAuraSlotCandidateFilters"] = SRC .. "Blizzard_CustomAuraContainer.lua:470",
-    -- On the buttons the container creates (a Button in the tests).
-    ["Button:SetApplicationCount"] = SRC .. "Blizzard_CustomAuraButton.lua:87 (CustomAuraButtonSharedMixin)",
-    ["Button:SetDurationCooldown"] = SRC .. "Blizzard_CustomAuraButton.lua:159",
-    ["Button:SetDurationText"] = SRC .. "Blizzard_CustomAuraButton.lua:178",
-    ["Button:SetIcon"] = SRC .. "Blizzard_CustomAuraButton.lua:243",
+    ["AuraContainer:SetFlowLayoutAnchorPoint"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:19",
+    ["AuraContainer:SetFlowLayoutGrowthDirection"] = SRC .. "Blizzard_AuraContainerFlowLayout.lua:31",
+    ["AuraButton:SetApplicationCount"] = SRC .. "Blizzard_CustomAuraButton.lua:87 (CustomAuraButtonSharedMixin)",
+    ["AuraButton:SetDurationCooldown"] = SRC .. "Blizzard_CustomAuraButton.lua:159",
+    ["AuraButton:SetDurationText"] = SRC .. "Blizzard_CustomAuraButton.lua:178",
 }
 
 local recorded = Kit.checkMethods({ allow = allow })
--- The floor: what the exercise records today (200; 207 before the kit recorded
--- an AuraContainer's calls on Frame), rounded down, so it can't quietly shrink.
-check(recorded >= 195, "the exercise reached the frames, options pages, movers and layout (" .. recorded .. " recorded)")
+-- The floor: what the exercise records today (194; 202 while the container's
+-- own methods were the stub's, 8 of them now on the kit's templates), rounded
+-- down, so it can't quietly shrink.
+check(recorded >= 190, "the exercise reached the frames, options pages, movers and layout (" .. recorded .. " recorded)")
 done("test_methods")

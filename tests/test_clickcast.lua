@@ -26,20 +26,25 @@ Enum.SpellBookSpellBank = { Player = 0 }
 -- Base key bindings (what the player bound) and our overrides.
 local BASE = { ["1"] = "ACTIONBUTTON1", ["3"] = "ACTIONBUTTON3", ["SHIFT-R"] = nil, W = "MOVEFORWARD" }
 rawset(_G, "GetBindingAction", function(key, checkOverride) return BASE[key] end)
+-- The bindings are the kit's (WoW.overrideBindings[key] = { owner, name, ... }).
 -- Keys are never bound permanently any more: only a hovered tile binds them.
 local permanent = 0
-local permKeys = {}   -- key -> button name, while bound for good (#63)
-rawset(_G, "SetOverrideBindingClick", function(owner, priority, key, name)
-    permanent = permanent + 1
-    permKeys[key] = name
-end)
+hooksecurefunc("SetOverrideBindingClick", function() permanent = permanent + 1 end)
 local clears = 0
-rawset(_G, "ClearOverrideBindings", function(owner)
-    clears = clears + 1
-    if owner and owner:GetName() == "GlassRaidFramesKeyOwner" then
-        for k in pairs(permKeys) do permKeys[k] = nil end
+hooksecurefunc("ClearOverrideBindings", function() clears = clears + 1 end)
+-- key -> button name, for every binding a frame holds.
+local function boundBy(owner)
+    local bound = {}
+    for key, b in pairs(WoW.overrideBindings) do
+        if b.owner == owner then
+            check(b.priority == true, "a key binds with priority")
+            bound[key] = b.name
+        end
     end
-end)
+    return bound
+end
+-- The keys bound for good (#63): the addon's own owner frame holds them.
+local function permKeys() return boundBy(rawget(_G, "GlassRaidFramesKeyOwner")) end
 local selfCast = "ALT"
 rawset(_G, "GetModifiedClick", function(what) return what == "SELFCAST" and selfCast or nil end)
 -- The main action bar's buttons, as Blizzard's ActionBar.lua builds them.
@@ -52,6 +57,9 @@ end
 rawset(_G, "MainActionBar", bar)
 
 party(2)
+-- A target and a pet, so that their frames are on screen to be hovered.
+WoW.SetUnit("target", { name = "Someone" })
+WoW.SetUnit("pet", { name = "Wolf" })
 -- Frames another addon registered in ClickCastFrames before we loaded (#61),
 -- one of them switched off.
 local earlyOn = CreateFrame("Button", "EarlyUF_player", UIParent, "SecureUnitButtonTemplate")
@@ -62,38 +70,30 @@ rawset(_G, "ClickCastFrames", { [earlyOn] = true, [earlyOff] = false })
 GlassRaidFramesCharDB = { role = "HEALER" }
 local GRF = loadAddon()
 local CC = GRF.ClickCast
+GRF.Settings.SetShowPets(true)
 
--- What hovering a tile binds: its OnEnter wrap run the way the restricted
--- environment runs it (control = the header's handle, self = the tile's;
--- RestrictedFrames.lua: SetBindingClick, ClearBindings, RunFor).
-local function run(body, env)
-    local f = assert(loadstring(body))
-    setfenv(f, env)
-    f()
+-- What hovering a tile binds: the pointer enters it, its secure wrap runs, and
+-- leaving it must give every key back.
+-- Only a frame on screen can be hovered (WoW.enter doesn't check it).
+local function hover(child)
+    check(child:IsVisible(), "a hovered frame is on screen")
+    WoW.enter(child)
 end
 local function hoverBinds(child)
     child = child or GRF.Header.children[1]
-    local bound = {}
-    local w = child._wraps and child._wraps.OnEnter
-    if not w then return bound end
-    local handle = {
-        GetAttribute = function(_, k) return child:GetAttribute(k) end,
-        SetBindingClick = function(_, priority, key, name)
-            check(priority == true, "a hover key binds with priority")
-            bound[key] = name
-        end,
-        ClearBindings = function() for k in pairs(bound) do bound[k] = nil end end,
-    }
-    local control = {
-        GetAttribute = function(_, k) return w.header:GetAttribute(k) end,
-        -- RestrictedFrames.lua HANDLE:RunFor: a non-string body is an error.
-        RunFor = function(_, other, body)
-            if type(body) ~= "string" then error("Invalid function body") end
-            run(body, { self = other })
-        end,
-    }
-    run(w.pre, { self = handle, control = control })
-    return bound, handle
+    hover(child)
+    local bound = boundBy(child)
+    WoW.leave(child)
+    eq(next(boundBy(child)), nil, "leaving the tile clears its keys")
+    return bound
+end
+-- A tile hidden under the cursor gets no OnLeave: its OnHide clears the keys.
+local function hideUnderCursor(child, what)
+    hover(child)
+    check(next(boundBy(child)) ~= nil, what .. ": hovered, it holds its keys")
+    WoW.setShown(child, false)   -- the client's own hide
+    eq(next(boundBy(child)), nil, what .. ": hidden under the cursor, it gives them back")
+    WoW.setShown(child, true)
 end
 
 -- Before any key row (a fresh character): hovering a tile binds nothing,
@@ -137,14 +137,12 @@ eq(c:GetAttribute("*type1"), "target", "the plain click still targets")
 local kb = CC._test.keyButtons
 check(kb["1"] and kb["1"]._template == "SecureActionButtonTemplate", "key 1 has its own secure button")
 eq(permanent, 0, "no key is bound permanently: off a tile it keeps its normal job")
-local overrides, tile = hoverBinds()
+local overrides = hoverBinds()
 eq(overrides["1"], kb["1"]:GetName(), "hovering a tile binds key 1 to it")
 eq(overrides["SHIFT-R"], kb["SHIFT-R"]:GetName(), "and every other key")
-tile:ClearBindings()
-eq(GRF.Header.children[1]._wraps.OnLeave.pre, "self:ClearBindings()", "leaving the tile clears them")
-eq(GRF.Header.children[1]._wraps.OnHide.pre, "self:ClearBindings()", "so does a tile hidden under the cursor")
+hideUnderCursor(GRF.Header.children[1], "a tile")
 eq(hoverBinds(childFor("party2"))["1"], kb["1"]:GetName(), "every group tile")
-check(GRF.Header.petChildren[1]._wraps, "pet tiles too (owner: pets heal like players)")
+eq(hoverBinds(GRF.Header.petChildren[1])["1"], kb["1"]:GetName(), "pet tiles too (owner: pets heal like players)")
 eq(CC._test.keyHeader()._template, "SecureHandlerBaseTemplate", "the wraps run against a secure handler")
 local m1 = kb["1"]:GetAttribute("macrotext")
 check(m1:find("/cast [@mouseover,help,nodead] Power Word: Shield", 1, true),
@@ -281,10 +279,12 @@ check(not CC.pending, "a hover's UPDATE_BINDINGS in combat isn't a pending chang
 WoW.leaveCombat()
 eq(#WoW.blocked, 0, "nothing protected was touched")
 -- A key list change drops keys a hovered tile still holds (out of combat).
-local before2 = clears
+hover(GRF.Header.children[1])
+check(boundBy(GRF.Header.children[1])["1"], "a hovered tile holds its keys")
 local frow = CC.Set("F", false, 139)
 flush()
-check(clears > before2, "a key list change clears the tiles' current bindings")
+eq(next(boundBy(GRF.Header.children[1])), nil, "a key list change clears the tiles' current bindings")
+WoW.leave(GRF.Header.children[1])
 eq(hoverBinds()["F"], kb["F"]:GetName(), "and the next hover binds the new key")
 CC.Remove(frow); flush()
 
@@ -338,17 +338,19 @@ eq(hoverBinds(tf)["1"], kb["1"]:GetName(), "the target frame, whoever it shows")
 eq(hoverBinds(other)["SHIFT-R"], kb["SHIFT-R"]:GetName(), "a registered frame")
 eq(hoverBinds(petf)["1"], kb["1"]:GetName(), "the pet frame")
 eq(hoverBinds(GRF.Header.petChildren[1])["1"], kb["1"]:GetName(), "a pet tile")
-check(tf._wraps.OnLeave and tf._wraps.OnHide, "leaving or hiding a frame clears its keys")
+hideUnderCursor(tf, "the target frame")
+hideUnderCursor(other, "a registered frame")
 
 -- Off: every other frame gets its own clicks back, our tiles keep theirs.
-local beforeOff = clears
+hover(tf)
+check(boundBy(tf)["1"], "the target frame, hovered, holds its keys")
 GRF.Settings.SetClickCastOthers(false); flush()
 eq(GRF.db.clickCastOthers, false, "off is saved, account-wide")
 eq(tf:GetAttribute("shift-type1"), nil, "Blizzard's frame: back to its own")
 eq(other:GetAttribute("shift-type1"), "focus", "the other addon's: its own shift-click back")
 eq(tf:GetAttribute(CC.HOVER_ATTR), nil, "hover keys switched off there (still wrapped: never unwrapped)")
-eq(next((hoverBinds(tf))), nil, "so a hover binds nothing")
-check(clears > beforeOff, "and a frame hovered right now drops its keys")
+eq(next(boundBy(tf)), nil, "a frame hovered right now drops its keys")
+eq(next(hoverBinds(tf)), nil, "and a hover binds nothing")
 eq(childFor("party1"):GetAttribute("shift-type1"), "spell", "our tiles keep the rows")
 eq(hoverBinds(childFor("party1"))["1"], kb["1"]:GetName(), "and the keys")
 GRF.Settings.SetClickCastOthers(true); flush()
@@ -395,27 +397,27 @@ check(kb["SHIFT-R"]:GetAttribute("macrotext"):find("[@mouseover,help,dead]", 1, 
 eq(CC.Anywhere("HEALER"), false, "healer: frames only by default")
 eq(CC.Anywhere("CASTER"), true, "caster: anywhere by default")
 eq(CC.Anywhere("MELEE"), true, "melee too")
-eq(next(permKeys), nil, "the healer binds nothing for good")
+eq(next(permKeys()), nil, "the healer binds nothing for good")
 GRF.Settings.SetKeysAnywhere(true); flush()
 eq(GRF.Profile().keysAnywhere, true, "anywhere is saved for this role")
-eq(permKeys["4"], kb["4"]:GetName(), "every key is bound for good, the world included")
-eq(permKeys["SHIFT-R"], kb["SHIFT-R"]:GetName(), "the rez key too")
-eq(next((hoverBinds(childFor("party1")))), nil, "the hover wraps bind nothing on top")
+eq(permKeys()["4"], kb["4"]:GetName(), "every key is bound for good, the world included")
+eq(permKeys()["SHIFT-R"], kb["SHIFT-R"]:GetName(), "the rez key too")
+eq(next(hoverBinds(childFor("party1"))), nil, "the hover wraps bind nothing on top")
 GRF.Settings.SetKeysAnywhere(false); flush()
 eq(GRF.Profile().keysAnywhere, nil, "back to the healer's default: not saved")
-eq(next(permKeys), nil, "no key bound for good")
+eq(next(permKeys()), nil, "no key bound for good")
 eq(hoverBinds(childFor("party1"))["4"], kb["4"]:GetName(), "the hover wraps bind them again")
 
 -- A role switch in combat waits for combat to end (bindings can't change).
 WoW.combat = true
 GRF.Settings.SetRole("caster")
-eq(next(permKeys), nil, "in combat: nothing bound yet")
+eq(next(permKeys()), nil, "in combat: nothing bound yet")
 eq(#WoW.blocked, 0, "and nothing protected touched")
 WoW.leaveCombat()
 CC.Set("4", false, 589); flush()
-eq(permKeys["4"], kb["4"]:GetName(), "the caster's key is bound for good once combat ends")
+eq(permKeys()["4"], kb["4"]:GetName(), "the caster's key is bound for good once combat ends")
 GRF.Settings.SetRole("healer"); flush()
-eq(next(permKeys), nil, "back to the healer: frames only")
+eq(next(permKeys()), nil, "back to the healer: frames only")
 CC.Remove(swp); CC.Remove(dm); flush()
 
 eq(next(GRF.paintFailures), nil, "no failures")

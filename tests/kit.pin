@@ -1,6 +1,6 @@
 # WowTestKit for these tests: the commit, and the client build to test against.
 # build: moves only at an Interface bump, or when a test needs a newer build's
 # data (root CLAUDE.md, "Forever API reference and new client builds").
-sha=278dce9ddd26c852448af3052a4c2f06223c5126
+sha=8ee68d72b0db3d7d992354cc4dafbfcf226546c1
 build=70959
 api=2
