@@ -106,6 +106,23 @@ SecureHandlerWrapScript(secure, "OnEnter", header, CLICKS)
 WoW.enter(secure)
 eq(WoW.overrideBindings.F9 and WoW.overrideBindings.F9.owner, secure, "out of combat the wrap runs on a hover")
 
+-- The aura container's call log holds the addon's own calls, not the refreshes
+-- the container makes itself inside another method.
+local aura = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+aura:AddAuraGroup("g", "HARMFUL", {})
+aura:AddAuraSlot("s", "HELPFUL", {})
+local refreshes = aura._refreshes
+aura:SetAuraGroupFilterString("g", "HARMFUL|RAID")
+aura:SetAuraSlotEnabled("s", false)
+eq(aura._refreshes, refreshes + 2, "two setters refresh the container")
+eq(table.concat(aura._seq, ","), "AddAuraGroup,AddAuraSlot", "and neither refresh is logged as the addon's")
+aura:SetUnit("party1")
+aura:UpdateAllAuras()
+eq(table.concat(aura._seq, ","), "AddAuraGroup,AddAuraSlot,SetUnit,UpdateAllAuras", "the addon's own is")
+check(not pcall(aura.SetAuraSlotEnabled, aura, "none", true), "a setter that fails")
+aura:UpdateAllAuras()
+eq(#aura._seq, 5, "doesn't stop the log")
+
 -- Addon handlers run insecurely, whoever fires them: a hook that touches a
 -- protected frame is blocked in combat even when the client's secure code
 -- fired it.

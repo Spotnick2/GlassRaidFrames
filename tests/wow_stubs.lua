@@ -226,20 +226,23 @@ function Methods.ClearModel(m) m._modelUnit = nil end
 
 -- Blizzard's managed aura container (Blizzard_AuraContainer): the kit's
 -- CustomAuraContainerTemplate (c._groups, c._slots, c._unit), plus:
--- - c._seq, the addon's own calls in their order (a call the container makes
---   itself isn't in it): the group must be added before the unit is set;
+-- - c._seq, the addon's own calls of the SEQ methods in their order: the group
+--   must be added before the unit is set. A refresh the container makes
+--   itself, inside any of its methods, isn't in it;
 -- - a slot built in combat is recorded as blocked: the client locks the
 --   buttons while auras are secret.
+local SEQ = { AddAuraGroup = true, AddAuraSlot = true, SetUnit = true, UpdateAllAuras = true }
 local kitContainer = WoW.templates.CustomAuraContainerTemplate
 WoW.templates.CustomAuraContainerTemplate = function(c)
     kitContainer(c)
     c._seq = {}
     local inside = false
-    for _, name in ipairs({ "AddAuraGroup", "AddAuraSlot", "SetUnit", "UpdateAllAuras" }) do
-        local fn = rawget(c, name)
+    local methods = {}
+    for name, fn in pairs(c) do if type(fn) == "function" then methods[name] = fn end end
+    for name, fn in pairs(methods) do
         rawset(c, name, function(...)
             if inside then return fn(...) end
-            table.insert(c._seq, name)
+            if SEQ[name] then table.insert(c._seq, name) end
             if name == "AddAuraSlot" and WoW.combat then table.insert(WoW.blocked, name) end
             inside = true
             local ok, r = WoW.rawpcall(fn, ...)

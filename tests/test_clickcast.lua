@@ -57,6 +57,9 @@ end
 rawset(_G, "MainActionBar", bar)
 
 party(2)
+-- A target and a pet, so that their frames are on screen to be hovered.
+WoW.SetUnit("target", { name = "Someone" })
+WoW.SetUnit("pet", { name = "Wolf" })
 -- Frames another addon registered in ClickCastFrames before we loaded (#61),
 -- one of them switched off.
 local earlyOn = CreateFrame("Button", "EarlyUF_player", UIParent, "SecureUnitButtonTemplate")
@@ -67,12 +70,18 @@ rawset(_G, "ClickCastFrames", { [earlyOn] = true, [earlyOff] = false })
 GlassRaidFramesCharDB = { role = "HEALER" }
 local GRF = loadAddon()
 local CC = GRF.ClickCast
+GRF.Settings.SetShowPets(true)
 
 -- What hovering a tile binds: the pointer enters it, its secure wrap runs, and
 -- leaving it must give every key back.
+-- Only a frame on screen can be hovered (WoW.enter doesn't check it).
+local function hover(child)
+    check(child:IsVisible(), "a hovered frame is on screen")
+    WoW.enter(child)
+end
 local function hoverBinds(child)
     child = child or GRF.Header.children[1]
-    WoW.enter(child)
+    hover(child)
     local bound = boundBy(child)
     WoW.leave(child)
     eq(next(boundBy(child)), nil, "leaving the tile clears its keys")
@@ -80,8 +89,8 @@ local function hoverBinds(child)
 end
 -- A tile hidden under the cursor gets no OnLeave: its OnHide clears the keys.
 local function hideUnderCursor(child, what)
-    WoW.enter(child)
-    check(child:IsVisible() and next(boundBy(child)) ~= nil, what .. ": hovered, it holds its keys")
+    hover(child)
+    check(next(boundBy(child)) ~= nil, what .. ": hovered, it holds its keys")
     WoW.setShown(child, false)   -- the client's own hide
     eq(next(boundBy(child)), nil, what .. ": hidden under the cursor, it gives them back")
     WoW.setShown(child, true)
@@ -270,7 +279,7 @@ check(not CC.pending, "a hover's UPDATE_BINDINGS in combat isn't a pending chang
 WoW.leaveCombat()
 eq(#WoW.blocked, 0, "nothing protected was touched")
 -- A key list change drops keys a hovered tile still holds (out of combat).
-WoW.enter(GRF.Header.children[1])
+hover(GRF.Header.children[1])
 check(boundBy(GRF.Header.children[1])["1"], "a hovered tile holds its keys")
 local frow = CC.Set("F", false, 139)
 flush()
@@ -329,10 +338,11 @@ eq(hoverBinds(tf)["1"], kb["1"]:GetName(), "the target frame, whoever it shows")
 eq(hoverBinds(other)["SHIFT-R"], kb["SHIFT-R"]:GetName(), "a registered frame")
 eq(hoverBinds(petf)["1"], kb["1"]:GetName(), "the pet frame")
 eq(hoverBinds(GRF.Header.petChildren[1])["1"], kb["1"]:GetName(), "a pet tile")
+hideUnderCursor(tf, "the target frame")
 hideUnderCursor(other, "a registered frame")
 
 -- Off: every other frame gets its own clicks back, our tiles keep theirs.
-WoW.enter(tf)
+hover(tf)
 check(boundBy(tf)["1"], "the target frame, hovered, holds its keys")
 GRF.Settings.SetClickCastOthers(false); flush()
 eq(GRF.db.clickCastOthers, false, "off is saved, account-wide")
